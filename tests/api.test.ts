@@ -1,3 +1,4 @@
+import { seed } from '../src/core/model';
 import type { Effective, Override } from '../src/core/model';
 import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
@@ -8,6 +9,16 @@ describe('configuration API', () => {
   let app: ReturnType<typeof createApp>;
   beforeEach(() => {
     app = createApp(new MemoryStore());
+  });
+  it('returns versioned sections in the memory demo', async () => {
+    await request(app).get('/api/tenants').expect(200, { version: 1, tenants: seed.tenants });
+    await request(app)
+      .get('/api/definitions')
+      .expect(200, { version: 1, definitions: seed.definitions });
+    await request(app)
+      .get('/api/tenants/blr/overrides')
+      .expect(200, { version: 1, overrides: [seed.overrides[1]] });
+    await request(app).get('/api/tenants/unknown/overrides').expect(404);
   });
   const change = { kind: 'set', tenantId: 'northstar', key: 'booking.cutoffMinutes', value: 55 };
   it('publishes a new revision and preserves child overrides', async () => {

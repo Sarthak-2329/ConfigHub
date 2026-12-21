@@ -69,4 +69,4 @@ The initial sandbox blocked npm registry and loopback connections. Those checks 
 
 The most important gap is access control. All clients can see the entire history and edit every tenant. The fixed author label cannot identify a person. Never use real secrets. Whole snapshots, unbounded history, a global write sequence and per-client delivery costs limit scale. PostgreSQL assumes cooperating writers and trusted historical rows. SSE is best-effort and the SDK can retain stale data indefinitely. The console's detection of a reset demo history uses a timestamp. The API has no durable workspace identifier.
 
-The [roadmap](ROADMAP.md) starts Phase 2 with an access matrix, trust boundaries, historical visibility rules and revocation behavior. See [architecture](ARCHITECTURE.md) and [decisions](DECISIONS.md) for the consistency model and the trade-offs to explain in an interview.
+The original plan placed identity work in Phase 2. The revised [roadmap](ROADMAP.md) schedules it for Phase 3, after relational persistence. See [architecture](ARCHITECTURE.md) and [decisions](DECISIONS.md) for the consistency model and the trade-offs to explain in an interview.

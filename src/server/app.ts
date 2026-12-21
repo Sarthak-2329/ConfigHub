@@ -1,5 +1,5 @@
 import express from 'express';
-import { DomainError, Resolver, check, versionNumber } from '../core/model.js';
+import { DomainError, Resolver, check, identifier, versionNumber } from '../core/model.js';
 import { ConfigService } from '../application/config-service.js';
 import type { Store } from '../application/store.js';
 import { VersionStream } from './stream.js';
@@ -27,8 +27,19 @@ export function createApp(store: Store, stream = new VersionStream(store)) {
   app.get('/api/snapshot', async (_req, res) => {
     res.json((await store.current()).snapshot);
   });
+  app.get('/api/tenants', async (_req, res) => {
+    res.json(await store.tenants());
+  });
+  app.get('/api/definitions', async (_req, res) => {
+    res.json(await store.definitions());
+  });
+  app.get('/api/tenants/:id/overrides', async (req, res) => {
+    identifier(req.params.id);
+    res.json(await store.overrides(req.params.id));
+  });
   app.get('/api/tenants/:id/effective', async (req, res) => {
-    const snapshot = (await store.current()).snapshot;
+    identifier(req.params.id);
+    const snapshot = await store.forTenant(req.params.id);
     res.json({ version: snapshot.version, settings: new Resolver(snapshot).all(req.params.id) });
   });
   app.get('/api/revisions', async (_req, res) => {

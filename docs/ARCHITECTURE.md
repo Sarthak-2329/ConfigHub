@@ -7,9 +7,12 @@ ConfigHub is one HTTP application with a React console and a source-level TypeSc
 | Location | Responsibility | Depends on |
 | --- | --- | --- |
 | `src/core/model.ts` | Types, validation, change application, immutable results, resolver and seed data | Language and runtime primitives |
-| `src/application/config-service.ts` | Validate publication envelopes, select a base or rollback target, create revisions and coordinate commits | Domain and store interface |
+| `src/application/config-service.ts` | Validate publication envelopes, build a revision against the store-provided base or rollback source | Domain and store interface |
 | `src/application/store.ts` | Store contract, version conflict and append invariants | Domain |
-| `src/persistence/` | In-memory and PostgreSQL implementations of the store | Store contract, domain and PostgreSQL driver |
+| `src/persistence/memory.ts` | Isolated local state and append checks | Store contract and domain |
+| `src/persistence/postgres.ts`, `transaction.ts` | Transaction ownership and locking | Store contract and PostgreSQL driver |
+| `src/persistence/queries.ts`, `state.ts` | Single-statement projections, current-state changes and archive inserts | PostgreSQL and domain types |
+| `migrations/`, `src/persistence/migrations.ts`, `cli.ts` | Versioned SQL, legacy import, migration checks and verification commands | PostgreSQL, domain and state projection |
 | `src/server/app.ts` | REST routes, transport validation, error mapping and post-commit notifications | Service, store contract, Express and stream |
 | `src/server/stream.ts` | Connected responses, latest-version checks, heartbeats and disconnects | Store contract and HTTP response type |
 | `src/dev.ts` | Add the Vite development listener to the API process | Vite and server entry point |
@@ -25,7 +28,7 @@ A snapshot contains a version, tenants, setting definitions and explicit overrid
 
 For `resolve("mum", "booking.cutoffMinutes")` in the seed, check Mumbai first, then Northstar. Stop at Northstar's 45. The result records `source: "northstar"` and `inherited: true`. Bangalore finds its own 30 and reports `inherited: false`. A missing override all the way to the root selects the definition default of 60 with `source: null`. Only absence triggers fallback. A value of `false`, `0` or `""` terminates the search.
 
-With T tenants, D definitions and R overrides, index construction takes expected O(T + D + R) time and space. Each visited parent path is marked verified. A single indexed lookup takes expected O(h) time for height h. Listing all effective settings takes O(D × h) after indexing. The effective-settings endpoint constructs an index for each request. Latency under load remains unmeasured.
+With T tenants, D definitions and R overrides, index construction takes expected O(T + D + R) time and space. Each visited parent path is marked verified. A single indexed lookup takes expected O(h) time for height h. Listing all effective settings takes O(D × h) after indexing. The effective-settings endpoint constructs an index for each request. PostgreSQL sends only the requested tenant, its ancestors, their explicit assignments and all definitions. The memory store supplies the full local tree. Both paths reuse the same resolver. Latency under load remains unmeasured.
 
 ## Write path
 
@@ -38,36 +41,40 @@ sequenceDiagram
   participant SSE as VersionStream
   UI->>API: POST changes with expectedVersion N
   API->>Service: publish(body)
-  Service->>Store: current()
-  Store-->>Service: revision N
-  Service->>Service: validate and apply batch to private copy
-  Service->>Store: commit(candidate N+1, expected N)
-  alt still at N
-    Store-->>Service: committed
-    Service-->>API: revision N+1
-    API->>SSE: publish N+1
-    API-->>UI: 201 with revision
-  else another writer won
+  Service->>Store: commit(buildRevision, N)
+  Store->>Store: BEGIN and lock workspace head
+  alt head differs from N
+    Store->>Store: ROLLBACK
     Store-->>Service: conflict
     Service-->>API: conflict
     API-->>UI: 409 with message
+  else head equals N
+    Store->>Service: buildRevision(base, transaction history reader)
+    Service->>Service: apply batch or copy rollback target
+    Service-->>Store: candidate N+1
+    Store->>Store: update live rows, append history, advance head
+    Store->>Store: COMMIT
+    Store-->>Service: committed revision N+1
+    Service-->>API: revision N+1
+    API->>SSE: publish N+1
+    API-->>UI: 201 with revision
   end
 ```
 
-1. Express limits JSON size and parses route versions. The service checks the request fields, expected version and reason. The early head comparison rejects stale work cheaply.
-2. The engine clones the base collections and processes 1–100 operations in order. A new child can reference an earlier creation. A second assignment to a pair replaces its previous value. Removing a missing local override is a valid no-op for an existing tenant and setting. An accepted batch still advances the revision once.
-3. A failed operation discards the working copy. The original snapshot and revision list remain intact. Successful output freezes every row, collection and snapshot. All row fields are scalar.
-4. A rollback takes the contents of an earlier revision and gives them a new version. Restoring v1 at v3 creates v4 with parent v3. v2 and v3 remain readable. Restoration also removes any tenants or definitions introduced after the selected revision.
-5. Both stores check that the parent equals the expected head and the revision and snapshot versions equal head + 1. A version must fit in a positive JavaScript safe integer. The store's final comparison determines the winner.
-6. Only after the store resolves successfully does the HTTP controller notify streams and return 201. A lost HTTP response can leave the caller uncertain whether a write committed. Read the head and history before retrying.
+1. Express parses route versions and limits request size. The service checks the envelope, expected version and reason. It passes the store a function that can build a revision using only the supplied base and history reader.
+2. PostgreSQL starts a read-committed transaction and locks the head. It checks the submitted version, then reads current state in a new statement. The callback runs on this locked base. Its rollback lookup uses the same database connection.
+3. The domain applies up to 100 ordered operations to a copy. Earlier creations can be referenced later in the batch. The last assignment to a pair wins. Removing an absent override is valid for a known tenant and setting. Successful results freeze all rows and arrays. A failure discards the copy.
+4. A restore copies an earlier version. Restoring v1 at v3 creates v4 with parent v3. The store revalidates the entire candidate, including its graph and version. A restore can remove tenants, definitions and overrides added after the target.
+5. The PostgreSQL adapter writes the relational differences or replaces the live tree when the structure changes during rollback. It inserts one history row, updates the head and commits. Errors, including deferred constraint failures, reject publication.
+6. Only a resolved commit allows the controller to notify local streams and return 201. A client that loses the response should read the head and history before retrying. Other backend processes discover the committed version through their shared polls.
 
 ## Storage boundary
 
-**Memory.** The head comparison and array append run synchronously without an intervening await. The store copies writes and returns detached reads. Restarting creates a new history starting at v1.
+**Memory.** The demo builds a candidate against a detached snapshot. Because the callback can yield, the store compares the version again immediately before appending with no intervening await. The store copies writes and returns detached reads. Restart creates a new history at v1.
 
-**PostgreSQL.** The schema is `config_revision(version BIGINT PRIMARY KEY, revision JSONB NOT NULL)`. Initialization and commits use a transaction-scoped advisory lock with key `82641001`. A commit reads the head after acquiring the lock, checks the expected version, inserts one row and commits. Failures roll back. This relies on cooperating writers and the normal PostgreSQL read-committed isolation level. Direct database modifications bypass the application rules.
+**PostgreSQL.** Current data lives in `config_tenant`, `config_definition` and `config_override`. Each public read uses one statement, so every subquery observes the same committed state. The current snapshot query combines ordered aggregates with `config_head` and scalar metadata. Section queries return only the requested arrays and a version. A recursive query follows parent links for effective reads. History listing selects only audit columns from `config_history`. A revision lookup fetches its immutable snapshot by version.
 
-The history query removes the snapshot from each result in SQL. Health checks and SSE polling select only the version. Individual revision and snapshot requests still transfer complete state. History is unpaginated and storage grows with every revision.
+Startup applies numbered migrations and checks the active head before listening. An existing Phase 1 database is imported and verified in one transaction. See [Database design](DATABASE-DESIGN.md) for the schema, isolation proof, indexing and recovery procedure.
 
 ## Delivery and consistency
 

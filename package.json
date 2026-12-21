@@ -10,7 +10,10 @@
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && tsc -p tsconfig.server.json && vite build",
     "start": "node dist/server/index.js --serve-web",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:migrate": "node --import tsx src/persistence/cli.ts migrate",
+    "db:verify": "node --import tsx src/persistence/cli.ts verify",
+    "db:explain": "node --import tsx scripts/explain.ts"
   },
   "dependencies": {
     "express": "^5.1.0",

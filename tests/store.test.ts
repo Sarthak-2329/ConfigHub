@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest';
-import { randomUUID } from 'node:crypto';
-import { Pool } from 'pg';
+import { database, url } from './database';
 import { initialRevision, seed, type Revision } from '../src/core/model';
 import { MemoryStore } from '../src/persistence/memory';
 import { PostgresStore } from '../src/persistence/postgres';
@@ -59,32 +58,17 @@ it('protects memory revisions and serializes writers', async () => {
   await exercise(store, store);
 });
 
-const url = process.env.TEST_DATABASE_URL;
-it.skipIf(!url)(
+database.skipIf(!url)(
   'serializes two PostgreSQL pools and survives reopening',
-  async () => {
-    const schema = 'confighub_test_' + randomUUID().replaceAll('-', '');
-    const connection = new URL(url!);
-    connection.searchParams.set('options', '-c search_path=' + schema);
-    const admin = new Pool({ connectionString: url });
-    const first = new PostgresStore(connection.href);
-    const second = new PostgresStore(connection.href);
-    const reopened = new PostgresStore(connection.href);
-    let created = false;
+  async ({ pg }) => {
+    await exercise(pg.first, pg.second);
+    const reopened = new PostgresStore(pg.connectionString);
     try {
-      await admin.query('CREATE SCHEMA ' + schema);
-      created = true;
-      await exercise(first, second);
       await reopened.init();
       expect(await reopened.latestVersion()).toBe(4);
       expect((await reopened.current()).snapshot).toEqual({ ...seed, version: 4 });
     } finally {
-      await Promise.all([first.close(), second.close(), reopened.close()]);
-      try {
-        if (created) await admin.query('DROP SCHEMA ' + schema + ' CASCADE');
-      } finally {
-        await admin.end();
-      }
+      await reopened.close();
     }
   },
   20000,

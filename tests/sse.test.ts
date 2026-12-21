@@ -5,29 +5,7 @@ import { MemoryStore } from '../src/persistence/memory';
 import { EventEmitter, once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import type { Response as ExpressResponse } from 'express';
-
-async function subscribe(base: string, last?: string) {
-  const response = await fetch(base + '/api/stream', {
-    signal: AbortSignal.timeout(4000),
-    headers: last ? { 'Last-Event-ID': last } : undefined,
-  });
-  expect(response.headers.get('content-type')).toContain('text/event-stream');
-  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = '';
-  return {
-    async expectVersion(version: number) {
-      while (!buffer.includes('\n\n')) {
-        const { value, done } = await reader.read();
-        if (done) throw new Error('Stream ended early');
-        buffer += value;
-      }
-      const end = buffer.indexOf('\n\n');
-      expect(buffer.slice(0, end)).toBe(`id: ${version}\ndata: {"latestVersion":${version}}`);
-      buffer = buffer.slice(end + 2);
-    },
-    cancel: () => reader.cancel(),
-  };
-}
+import { subscribe } from './stream-client';
 
 it('streams the initial head, successful commits and rollback, then catches up on reconnect', async () => {
   const store = new MemoryStore();

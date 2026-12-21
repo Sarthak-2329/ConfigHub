@@ -8,14 +8,14 @@ import {
   versionNumber,
   type Revision,
 } from '../core/model.js';
-import { checkExpected, type Store } from './store.js';
+import type { HistoryReader, Store } from './store.js';
 
 export class ConfigService {
   constructor(private readonly store: Store) {}
 
-  async revision(version: number) {
+  async revision(version: number, read: HistoryReader = (v) => this.store.at(v)) {
     versionNumber(version);
-    const target = await this.store.at(version);
+    const target = await read(version);
     check(target, 'Revision not found', 'missing');
     return target;
   }
@@ -30,28 +30,25 @@ export class ConfigService {
     const { expectedVersion, reason, changes } = body;
     versionNumber(expectedVersion);
     check(validText(reason, 300) && reason.trim(), 'A reason of 1–300 characters is required');
-    const current = await this.store.current();
-    checkExpected(current.version, expectedVersion);
 
-    const snapshot =
-      restoreFrom === undefined
-        ? applyChanges(current.snapshot, changes)
-        : await this.restore(restoreFrom, current.version);
-    const revision: Revision = {
-      version: snapshot.version,
-      parentVersion: current.version,
-      author: 'local-admin',
-      timestamp: new Date().toISOString(),
-      reason: reason.trim(),
-      snapshot,
-    };
-    // The read above can race another writer. Only the store decides the winner.
-    await this.store.commit(revision, current.version);
-    return revision;
+    return this.store.commit(async (base, at) => {
+      const snapshot =
+        restoreFrom === undefined
+          ? applyChanges(base, changes)
+          : await this.restore(restoreFrom, base.version, at);
+      return {
+        version: snapshot.version,
+        parentVersion: base.version,
+        author: 'local-admin',
+        timestamp: new Date().toISOString(),
+        reason: reason.trim(),
+        snapshot,
+      };
+    }, expectedVersion);
   }
 
-  private async restore(version: number, current: number) {
-    const target = await this.revision(version);
+  private async restore(version: number, current: number, at: HistoryReader) {
+    const target = await this.revision(version, at);
     check(target.version < current, 'Choose an earlier revision');
     return immutable({ ...structuredClone(target.snapshot), version: nextVersion(current) });
   }

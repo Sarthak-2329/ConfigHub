@@ -1,8 +1,22 @@
 import { Pool, type PoolClient } from 'pg';
-import { initialRevision, type Revision } from '../core/model.js';
-import { checkAppend, checkExpected, type Metadata, type Store } from '../application/store.js';
+import { check, immutable, type Revision, type Snapshot } from '../core/model.js';
+import {
+  checkAppend,
+  checkExpected,
+  type BuildRevision,
+  type Metadata,
+  type Section,
+  type Store,
+} from '../application/store.js';
+import { transaction } from './transaction.js';
+import { migrate, verify } from './migrations.js';
+import { writeState, appendHistory } from './state.js';
+import * as sql from './queries.js';
 
-const latest = 'SELECT version FROM config_revision ORDER BY version DESC LIMIT 1';
+async function readRevision(db: Pool | PoolClient, version: number) {
+  const { rows } = await db.query<Revision>(sql.revisionAt, [version]);
+  return rows.at(0);
+}
 
 export class PostgresStore implements Store {
   private readonly pool: Pool;
@@ -10,70 +24,68 @@ export class PostgresStore implements Store {
     this.pool = new Pool({ connectionString, connectionTimeoutMillis: 5000 });
     this.pool.on('error', (err) => console.error('Idle PostgreSQL connection failed', err.message));
   }
-  private async transaction(work: (client: PoolClient) => Promise<void>) {
-    const client = await this.pool.connect();
-    let discard = false;
-    try {
-      await client.query('BEGIN');
-      await client.query('SELECT pg_advisory_xact_lock(82641001)');
-      await work(client);
-      await client.query('COMMIT');
-    } catch (error) {
-      try {
-        await client.query('ROLLBACK');
-      } catch {
-        discard = true;
-      }
-      throw error;
-    } finally {
-      client.release(discard);
-    }
-  }
   init() {
-    return this.transaction(async (client) => {
-      await client.query(
-        'CREATE TABLE IF NOT EXISTS config_revision (version BIGINT PRIMARY KEY, revision JSONB NOT NULL)',
-      );
-      const initial = initialRevision();
-      await client.query(
-        'INSERT INTO config_revision(version,revision) VALUES ($1,$2) ON CONFLICT DO NOTHING',
-        [initial.version, initial],
-      );
-    });
+    return migrate(this.pool);
   }
+  verify() {
+    return verify(this.pool);
+  }
+
   async latestVersion() {
-    const { rows } = await this.pool.query<{ version: string }>(latest);
-    return Number(rows[0].version);
+    const { rows } = await this.pool.query<{ version: number }>(sql.latest);
+    return rows[0].version;
   }
   async current() {
-    const { rows } = await this.pool.query<{ revision: Revision }>(
-      'SELECT revision FROM config_revision ORDER BY version DESC LIMIT 1',
-    );
-    return rows[0].revision;
+    const { rows } = await this.pool.query<Revision>(sql.current);
+    return rows[0];
+  }
+  async tenants() {
+    const { rows } = await this.pool.query<Section<'tenants'>>(sql.allTenants);
+    return rows[0];
+  }
+  async definitions() {
+    const { rows } = await this.pool.query<Section<'definitions'>>(sql.allDefinitions);
+    return rows[0];
+  }
+  async overrides(id: string) {
+    const { rows } = await this.pool.query<Section<'overrides'>>(sql.tenantOverrides, [id]);
+    check(rows.length, 'Tenant not found', 'missing');
+    return rows[0];
+  }
+  async forTenant(id: string) {
+    const { rows } = await this.pool.query<Snapshot>(sql.forTenant, [id]);
+    check(rows.length, 'Tenant not found', 'missing');
+    return rows[0];
   }
   async list() {
-    const { rows } = await this.pool.query<{ metadata: Metadata }>(
-      "SELECT revision - 'snapshot' AS metadata FROM config_revision ORDER BY version DESC",
-    );
-    return rows.map((row) => row.metadata);
+    return (await this.pool.query<Metadata>(sql.history)).rows;
   }
-  async at(version: number) {
-    const { rows } = await this.pool.query<{ revision: Revision }>(
-      'SELECT revision FROM config_revision WHERE version=$1',
-      [version],
-    );
-    return rows[0]?.revision;
+  at(version: number) {
+    return readRevision(this.pool, version);
   }
-  async commit(revision: Revision, expected: number) {
-    checkAppend(revision, expected);
-    const payload = JSON.stringify(revision);
-    await this.transaction(async (client) => {
-      const { rows } = await client.query<{ version: string }>(latest);
-      checkExpected(Number(rows[0].version), expected);
-      await client.query('INSERT INTO config_revision(version,revision) VALUES ($1,$2)', [
-        revision.version,
-        payload,
-      ]);
+
+  async commit(proposal: Revision | BuildRevision, expected: number) {
+    // Take ownership of direct store submissions before yielding to the pool.
+    const candidate = typeof proposal === 'function' ? proposal : structuredClone(proposal);
+    return transaction(this.pool, async (client) => {
+      const head = await client.query<{ version: number }>(sql.lockHead);
+      checkExpected(head.rows[0].version, expected);
+      // A separate statement sees the committed state of any writer we waited for.
+      const base = (await client.query<Revision>(sql.current)).rows[0].snapshot;
+      const revision =
+        typeof candidate === 'function'
+          ? await candidate(immutable(base), (version) => readRevision(client, version))
+          : candidate;
+      checkAppend(revision, expected);
+      await writeState(client, revision.snapshot, base);
+      await appendHistory(client, revision);
+      const root = revision.snapshot.tenants.find((t) => t.parentId === null)!;
+      const advanced = await client.query(
+        'UPDATE config_head SET version=$1,root_id=$2 WHERE singleton AND version=$3',
+        [revision.version, root.id, expected],
+      );
+      if (advanced.rowCount !== 1) throw new Error('Failed to advance workspace head');
+      return revision;
     });
   }
   async close() {

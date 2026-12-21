@@ -9,5 +9,5 @@
     "noEmitOnError": true,
     "types": ["node"]
   },
-  "include": ["src/server/**/*.ts"]
+  "include": ["src/server/**/*.ts", "src/persistence/cli.ts"]
 }
