@@ -3,6 +3,12 @@ import { check, nextVersion, Resolver, type Revision, type Snapshot } from '../c
 
 export type Metadata = Omit<Revision, 'snapshot'>;
 
+export type HistoryItem = { version: number } & Partial<Metadata> & {
+    actor?: string | null;
+    action?: string | null;
+  };
+export type PageRequest = { grantId?: string; through: number; limit: number; action?: string };
+export type HistoryPage = (query: PageRequest) => Promise<HistoryItem[]>;
 export type HistoryReader = (version: number) => Promise<Revision | undefined>;
 export type BuildRevision = (
   base: Snapshot,
@@ -17,7 +23,7 @@ export interface Context extends Pick<
   current(): Promise<Revision>;
   at: HistoryReader;
   generatedAt(version: number): Promise<string>;
-  list(): Promise<Metadata[]>;
+  historyPage: HistoryPage;
   audit(): Promise<Audit[]>;
 }
 export type Work<T> = (ctx: Context) => Promise<T>;
@@ -33,7 +39,12 @@ export interface Store {
   overrides(id: string): Promise<Section<'overrides'>>;
   list(): Promise<Metadata[]>;
   at(version: number): Promise<Revision | undefined>;
-  access<T>(work: Work<T>, write?: boolean, readerDigest?: string): Promise<T>;
+  access<T>(
+    work: Work<T>,
+    write?: boolean,
+    readerDigest?: string,
+    skipVersions?: boolean,
+  ): Promise<T>;
   commit(proposal: Revision | BuildRevision, expected?: number): Promise<Revision>;
   close(): Promise<void>;
 }

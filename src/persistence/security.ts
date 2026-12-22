@@ -4,11 +4,16 @@ import type { Security } from '../application/access.js';
 
 // The caller supplies a consistent read snapshot or holds the workspace head lock.
 // Keep past credentials, old grants and audit events out of the active working set.
-export async function loadSecurity(db: PoolClient, readerDigest?: string): Promise<Security> {
+export async function loadSecurity(
+  db: PoolClient,
+  readerDigest?: string,
+  skipVersions = false,
+): Promise<Security> {
   const { rows } = await db.query<Security>(
     `
  WITH reader AS (SELECT user_id FROM config_credential WHERE digest=$1::text)
  SELECT
+ (SELECT min(born)::float8 FROM config_binding WHERE $1 IS NULL AND org_id IS NULL) AS "initialBindingVersion",
  ARRAY(SELECT CASE WHEN $1::text IS NULL THEN to_jsonb(u) ELSE to_jsonb(u)-'password' END
    FROM config_identity u WHERE $1 IS NULL OR u.id=(SELECT user_id FROM reader)) users,
  ARRAY(SELECT to_jsonb(o) FROM config_organization o WHERE $1 IS NULL) orgs,
@@ -16,12 +21,12 @@ export async function loadSecurity(db: PoolClient, readerDigest?: string): Promi
    FROM config_binding WHERE NOT retired) bindings,
  ARRAY(SELECT jsonb_build_object('id',g.id,'userId',user_id,'role',role,
    'roots',ARRAY(SELECT binding_id FROM config_scope WHERE grant_id=g.id),
-   'versions',ARRAY(SELECT revision FROM config_scope_revision WHERE grant_id=g.id ORDER BY local_version))
+   'versions',ARRAY(SELECT revision FROM config_scope_revision WHERE NOT $2::boolean AND grant_id=g.id ORDER BY local_version))
    FROM config_grant g WHERE NOT retired AND ($1 IS NULL OR g.user_id=(SELECT user_id FROM reader))) grants,
  ARRAY(SELECT jsonb_build_object('id',id,'userId',user_id,'kind',kind,'digest',digest,'label',label,
    'created',created,'expires',expires,'revoked',revoked) FROM config_credential
    WHERE ($1 IS NULL OR digest=$1) AND (kind='sdk' OR (NOT revoked AND expires>now()))) credentials`,
-    [readerDigest ?? null],
+    [readerDigest ?? null, skipVersions],
   );
   return { ...rows[0], events: [] };
 }

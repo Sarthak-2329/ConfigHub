@@ -1,4 +1,4 @@
-import { session } from './session';
+import { restore, session } from './session';
 import { randomUUID } from 'node:crypto';
 import { describe, expect } from 'vitest';
 import { applyChanges, initialRevision, seed, type Revision } from '../src/core/model';
@@ -68,11 +68,44 @@ describe.skipIf(!url)('PostgreSQL migrations', () => {
       ).toEqual(revisions);
       await expect(db.query(legacyInsert, [53, initial])).rejects.toMatchObject({ code: '23514' });
       await session(first);
-      const restored = await service.publish({ expectedVersion: 52, reason: 'restore' }, 2);
+      const restored = await restore(service, 52, 2, 'restore');
       expect(restored.snapshot).toEqual({ ...revisions[1].snapshot, version: 53 });
       await first.init();
       expect(await second.verify()).toEqual({ version: 53, importedThrough: 52 });
       expect(await second.current()).toEqual(restored);
+    },
+  );
+
+  database(
+    'keeps the pre-security restore exception anchored to the migration head',
+    async ({ pg }) => {
+      const { first, service, db } = pg;
+      const initial = initialRevision();
+      const second = {
+        ...initial,
+        version: 2,
+        parentVersion: 1,
+        snapshot: applyChanges(seed, extra),
+      };
+      await db.query(legacyDDL);
+      await db.query(legacyInsert, [1, initial]);
+      await db.query(legacyInsert, [2, second]);
+      await first.init();
+      await session(first);
+      await service.publish({
+        expectedVersion: 2,
+        reason: 'post-migration',
+        changes: [{ kind: 'set', tenantId: 'blr', key: 'booking.enabled', value: true }],
+      });
+      await restore(service, 3, 1, 'reviewed legacy restore');
+      // v4 assigned all-new identities. v3 was already covered by identity controls.
+      await expect(service.preview({ expectedVersion: 4 }, 3)).rejects.toMatchObject({
+        kind: 'conflict',
+      });
+      expect(await first.latestVersion()).toBe(4);
+      await expect(service.preview({ expectedVersion: 4 }, 1)).resolves.toMatchObject({
+        valid: true,
+      });
     },
   );
 

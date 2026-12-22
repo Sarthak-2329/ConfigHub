@@ -47,9 +47,12 @@ describe('configuration API', () => {
     await request(app)
       .post('/api/changes')
       .send({ expectedVersion: 1, reason: 'Change', changes: [change] });
+    const {
+      body: { previewToken },
+    } = await request(app).post('/api/rollback/1/preview').send({ expectedVersion: 2 }).expect(200);
     const r = await request(app)
       .post('/api/rollback/1')
-      .send({ expectedVersion: 2, reason: 'Undo' });
+      .send({ expectedVersion: 2, reason: 'Undo', previewToken, confirmed: true });
     expect(r.status).toBe(201);
     expect(r.body.version).toBe(3);
     expect(r.body.snapshot.overrides.find((o: Override) => o.tenantId === 'northstar').value).toBe(

@@ -16,10 +16,13 @@ All paths below start with `/api`. Only the listed operations are allowed. Human
 | GET /tenants/:id/overrides | Deny | All | In scope | In scope | Deny |
 | GET /tenants/:id/effective | Deny | All | In scope | In scope | Exact tenant |
 | GET /sdk/v1/tenants/:id/snapshot | Deny | Deny | Deny | Deny | Exact tenant, including 304 |
+| GET /history and /revisions/compare | Deny | Global with metadata on history | Projection only | Projection only | Deny |
 | GET /revisions | Deny | Global metadata | Local versions | Local versions | Deny |
 | GET /revisions/:version | Deny | Full | Sanitized local | Sanitized local | Deny |
+| POST /changes/preview, /changes/rebase and /changes/publish | Deny | All | In-scope set or unset only | Deny | Deny |
 | POST /changes with set or unset | Deny | All | In scope | Deny | Deny |
 | POST /changes with tenant or definition | Deny | All | Deny | Deny | Deny |
+| POST /rollback/:version/preview | Deny | Workspace | Deny | Deny | Deny |
 | POST /rollback/:version | Deny | Workspace | Deny | Deny | Deny |
 | GET or HEAD /stream | Deny | Head | Projection | Projection | Effective only |
 | GET /admin | Deny | Directory and credential metadata | Deny | Deny | Deny |
@@ -86,13 +89,19 @@ The platform owns the single global root. Every direct child starts an organizat
 
 Tenant ID strings are presentation identifiers. Each active placement has a UUID and birth revision. The application uses the previous placement only when the ID, parent and parent placement continue uninterrupted and any rollback target is at least as recent as that birth. A removed, moved or reintroduced tenant receives a fresh identity. A grant whose visible set includes a retired binding is retired in full. Its sessions or SDK key are revoked. An administrator must explicitly authorize the replacement even if the same text ID returns. New children under a continuously authorized subtree inherit that subtree's access.
 
-**Example.** At global v8 a Northstar tenant called `worker` is granted to an editor. Restoring v7 removes `worker` and retires the grant. A Horizon tenant created later with the same ID has a different binding. The original session cannot read it. Restoring v8 again retires the Horizon binding. No old permissions are restored from configuration history.
+**Example.** At global v8 a Northstar tenant called `worker` is granted to an editor. Restoring v7 removes `worker` and retires the grant. A Horizon tenant created later with the same ID has a different binding. The original session cannot read it. A preview of v8 now fails with 409 because it would move an active ID between organizations. A separately reviewed restore that removes the replacement can retire the Horizon binding. If the ID is then absent, restoring v8 creates a fresh Northstar binding. The old grant stays revoked.
 
 Migration 002 establishes ownership only at the existing head. Earlier global revisions and their original author strings are available only to administrators. No historical identities are inferred. A new grant starts at local v1 with a sanitized view of the current state, even if the underlying head predates Phase 3. Restoring a revision older than the initial bindings rotates those bindings and revokes affected assignments. Review older values before deciding to restore them.
 
 A scoped snapshot contains only granted tenants, explicit assignments on them, the shared definition catalog and a precomputed `effective` collection per visible tenant. A hidden parent becomes null. An inherited value can come from outside the tree, but its hidden source ID becomes null. The UI treats this as a shared value. There can be several roots, so the client uses the supplied effective settings instead of resolving a partial graph. Source names, assignment IDs and hidden overrides are withheld. Machine access is limited to one tenant's effective values. Protocol v1 adds types, a credential fingerprint, opaque version, generation time and freshness and authorization limits. It omits the hierarchy, source IDs, other grants and global head.
 
 For every non-admin grant, the store maps a consecutive local ordinal to the global revision that introduced a different authorized projection. Comparison includes the visible graph and explicit assignments for humans, and resolved values for machines. On a hidden edit no mapping is appended. Reverting to a previously seen configuration advances the ordinal if it differs from the immediately prior view. A no-op can produce an admin revision without a scoped increment. A scoped history request indexes only this assignment's mapping and projects the archive using current bindings. The response omits the original author, timestamp, reason and global revision. Expired grants are inaccessible.
+
+## Reviewing changes
+
+The [review workflow](CHANGE-MANAGEMENT-DESIGN.md) checks permissions on every request, including preview, comparison, resolution and confirmation. The scoped page includes only local ordinals. Reasons, actor names, UUIDs, timestamps and action filters are reserved for administrators. Free-form reasons can refer to other branches. Cursors are bound to the active session, grant and query. A changed or revoked grant requires a new session. The client drops the local draft on sign-out or session expiry.
+
+A current tenant cannot be replaced with an older incarnation or moved to another parent through restore. An absent tenant can return only with a fresh binding. Retiring a placement still revokes all affected grants. The impact review binds the specific grants that would retire so an intervening grant assignment can invalidate the confirmation even at the same configuration head.
 
 ## Walkthrough of an editor request
 

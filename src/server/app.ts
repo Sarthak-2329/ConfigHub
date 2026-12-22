@@ -85,6 +85,7 @@ export function createApp(store: Store, stream = new VersionStream(store), demo 
       async ({ security }) => authenticate(security, p).user.id,
       false,
       p.digest,
+      true,
     );
     res.locals = { proof: p, principal };
     if (p.kind === 'session') {
@@ -151,16 +152,43 @@ export function createApp(store: Store, stream = new VersionStream(store), demo 
     app.get('/api/tenants/:id/' + operation, async (req, res) => {
       res.json(await service(res).read(operation, String(req.params.id)));
     });
-  app.get('/api/revisions', async (_req, res) => {
-    res.json(await service(res).read('history'));
+  app.get(['/api/revisions', '/api/history'], async (req, res) => {
+    const result = await service(res).history(req.query);
+    res.json(
+      req.path === '/api/revisions' && !Object.keys(req.query).length ? result.items : result,
+    );
+  });
+  app.get('/api/revisions/compare', async (req, res) => {
+    check(
+      Object.keys(req.query).every((k) => k === 'from' || k === 'to'),
+      'Unknown comparison option',
+    );
+    res.json(
+      await service(res).compare(
+        parseVersion(req.query.from),
+        req.query.to === undefined ? undefined : parseVersion(req.query.to),
+      ),
+    );
   });
   app.get('/api/revisions/:version', async (req, res) => {
     res.json(await service(res).read('revision', undefined, parseVersion(req.params.version)));
   });
-  app.post(['/api/changes', '/api/rollback/:version'], async (req, res) => {
+  app.post(['/api/changes/preview', '/api/rollback/:version/preview'], async (req, res) => {
+    res.json(
+      await service(res).preview(
+        req.body,
+        req.params.version === undefined ? undefined : parseVersion(req.params.version),
+      ),
+    );
+  });
+  app.post('/api/changes/rebase', async (req, res) => {
+    res.json(await service(res).rebase(req.body));
+  });
+  app.post(['/api/changes', '/api/changes/publish', '/api/rollback/:version'], async (req, res) => {
     const revision = await service(res).publish(
       req.body,
       req.params.version === undefined ? undefined : parseVersion(req.params.version),
+      req.path.toLowerCase().replace(/\/$/, '') === '/api/changes/publish',
     );
     stream.publish(revision.version);
     res.status(201).json(revision);

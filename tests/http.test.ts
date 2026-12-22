@@ -103,10 +103,11 @@ it('validates read and rollback targets, reason and expected version', async () 
       .expect(400);
   }
   await request(app).get('/api/revisions/9').expect(404);
+  let previewToken: string | undefined;
   const rollback = (version: number, expectedVersion = 1, reason = 'restore') =>
     request(app)
       .post('/api/rollback/' + version)
-      .send({ expectedVersion, reason });
+      .send({ expectedVersion, reason, previewToken, confirmed: true });
   await rollback(9).expect(404);
   await rollback(1).expect(400);
   await request(app).post('/api/changes').send(valid).expect(201);
@@ -116,6 +117,9 @@ it('validates read and rollback targets, reason and expected version', async () 
     .post('/api/rollback/1')
     .send({ ...valid, expectedVersion: 2 })
     .expect(400);
+  previewToken = (
+    await request(app).post('/api/rollback/1/preview').send({ expectedVersion: 2 }).expect(200)
+  ).body.previewToken;
   const results = await Promise.all([rollback(1, 2), rollback(1, 2)]);
   expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
   expect(await store.current()).toMatchObject({

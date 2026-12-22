@@ -31,7 +31,7 @@ const sample: Snapshot = {
   })),
 };
 
-async function explain(label: string, statement: string, params: string[] = []) {
+async function explain(label: string, statement: string, params: (string | null)[] = []) {
   const { rows } = await db.query<{ 'QUERY PLAN': string }>(
     'EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF) ' + statement,
     params,
@@ -73,6 +73,28 @@ try {
   await explain('Setting references', 'SELECT tenant_id FROM config_override WHERE key=$1', [
     'k15',
   ]);
+  await db.query(readFileSync('migrations/002_security.sql', 'utf8'));
+  const user = randomUUID(),
+    grant = randomUUID();
+  await db.query("INSERT INTO config_identity VALUES ($1,'example','Example','fixture',false)", [
+    user,
+  ]);
+  await db.query("INSERT INTO config_grant(id,user_id,role) VALUES ($1,$2,'TENANT_EDITOR')", [
+    grant,
+    user,
+  ]);
+  await db.query('INSERT INTO config_scope_revision SELECT $1,n,n FROM generate_series(1,1000) n', [
+    grant,
+  ]);
+  await db.query(
+    `INSERT INTO config_audit(actor,type,display,action,resource,revision,reason)
+    SELECT $1,'PLATFORM_ADMIN','Example',CASE WHEN n%10=0 THEN 'rollback' ELSE 'publish' END,'fixture',n,'sample' FROM generate_series(1,1000) n`,
+    [user],
+  );
+  await db.query('ANALYZE config_audit,config_scope_revision');
+  await explain('History page', queries.historyPage, ['700', '21', null]);
+  await explain('Restores page', queries.historyPage, ['700', '21', 'rollback']);
+  await explain('Scoped page', queries.scopedPage, [grant, '700', '21']);
   await explain('All metadata', queries.history);
   await explain('Historical revision', queries.revisionAt, ['700']);
 } finally {

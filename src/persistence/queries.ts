@@ -46,3 +46,10 @@ export const forTenant = `WITH RECURSIVE lineage AS (
     ${definitions} AS definitions,
     ${overrides('WHERE tenant_id = ANY(ARRAY(SELECT id::text FROM lineage))')} AS overrides
   FROM config_head WHERE EXISTS (SELECT FROM lineage)`;
+
+export const historyPage = `SELECT ${metadata},a.actor,a.action FROM config_history h
+ LEFT JOIN config_audit a ON a.revision=h.version
+ WHERE h.version <= $1 AND ($3::text IS NULL OR a.action=$3)
+ ORDER BY h.version DESC LIMIT $2`;
+export const scopedPage = `SELECT local_version::float8 AS version FROM config_scope_revision
+ WHERE grant_id=$1 AND local_version <= $2 ORDER BY local_version DESC LIMIT $3`;

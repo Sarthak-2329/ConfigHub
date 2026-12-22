@@ -18,6 +18,7 @@
     "db:migrate": "node --import tsx src/persistence/cli.ts migrate",
     "admin:bootstrap": "node --import tsx src/persistence/cli.ts bootstrap",
     "db:verify": "node --import tsx src/persistence/cli.ts verify",
+    "history:measure": "node --import tsx scripts/history-measure.ts",
     "db:explain": "node --import tsx scripts/explain.ts"
   },
   "dependencies": {

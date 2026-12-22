@@ -77,3 +77,15 @@ A delta could reduce bytes for a small edit to a large projection. It would also
 An SSE heartbeat indicates an open connection. Only the authenticated GET can validate a snapshot. Polling covers a missed event and reconnects always recheck the current representation. A single in-flight request avoids ordering opaque versions. Retries use jitter to spread out simultaneous recoveries, with a ceiling on the delay between attempts.
 
 Local persistence and offline serving require separate choices. Signed plaintext records detect edits and bind validation time to the server, scope and credential. They expose values to filesystem readers. The default denies offline reads. An application accepting stale data must also accept delayed discovery of revocation. Read [the exact time rules](SDK-DESIGN.md#freshness-and-offline-reads) before choosing a budget.
+
+## 15. Bind a review to its observable impact
+
+Client-side drafts avoid a new persistence and access lifecycle. Drafts end with a lost session or tab. The server computes impact on demand. A session-bound token covers the reviewed projection and ordered operations. Recomputing the same result under the publication lock detects even a masked parent edit that would become visible only after an override is removed. The cost is more work while writers wait. The compatibility endpoint remains available for existing direct batches. Rollback and definition updates always require review.
+
+## 16. Require deliberate conflict resolution
+
+A three-way comparison separates independent edits from identical outcomes and incompatible changes. Carrying forward a proposed override can pin a value after its parent changed. The editor therefore exposes that decision, revalidates the resolved ordered batch and requires another review. Grant loss stops the request. Cursors and comparisons use the visible history sequence to avoid exposing other organizations' activity.
+
+## 17. Keep full history while measuring replay
+
+Full snapshots let a reader fetch one committed state and let a restore validate one historical document. The [storage experiment](PHASE-05-REPORT.md#history-experiment) found lower allocation for events and checkpoints on synthetic workloads. Replay costs, compatibility across resolver versions and recovery after a broken chain would become part of ordinary reads. The evidence supports retaining full history for this phase. The prototype remains under scripts.

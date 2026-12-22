@@ -6,20 +6,16 @@ import {
   type Setting,
 } from '../client/sdk/protocol.js';
 import {
-  applyChanges,
   check,
   fields,
-  immutable,
-  nextVersion,
   validText,
   versionNumber,
   identifier,
   Resolver,
   type Revision,
   type Snapshot,
-  type Change,
 } from '../core/model.js';
-import { checkExpected, type HistoryReader, type Store } from './store.js';
+import { type Store } from './store.js';
 import {
   allow,
   authorized,
@@ -32,6 +28,10 @@ import {
   type Grant,
   type Security,
 } from './access.js';
+
+import { historical, prepare, resolveDraft, scoped } from './review.js';
+import { compare, resource } from '../core/comparison.js';
+import { page } from './history.js';
 
 type Query =
   | 'snapshot'
@@ -109,8 +109,9 @@ export class ConfigService {
     );
   }
   read(operation: Query, id?: string, version?: number) {
+    if (operation === 'history') return this.history({}).then(({ items }) => items);
     return this.store.access(
-      async ({ security: s, current, list, at, tenants, definitions, overrides, forTenant }) => {
+      async ({ security: s, current, at, tenants, definitions, overrides, forTenant }) => {
         const { grant: g } = authorized(
           s,
           this.proof,
@@ -118,8 +119,6 @@ export class ConfigService {
           ...(operation === 'effective' ? ['SDK_CLIENT' as const] : []),
         );
         const admin = g.role === 'PLATFORM_ADMIN';
-        if (operation === 'history')
-          return admin ? list() : g.versions.map((_, i) => ({ version: i + 1 })).reverse();
         if (operation === 'revision') {
           versionNumber(version);
           const global = admin ? version : g.versions[version - 1];
@@ -173,41 +172,102 @@ export class ConfigService {
       this.proof.digest,
     );
   }
-  async publish(body: unknown, restoreFrom?: number) {
+
+  history(query: unknown) {
+    return this.store.access(
+      async ({ security, historyPage }) => {
+        const { grant } = authorized(security, this.proof, ...humans);
+        return page(historyPage, grant, this.proof, query);
+      },
+      false,
+      this.proof.digest,
+      true,
+    );
+  }
+  compare(from: number, to?: number) {
+    return this.store.access(
+      async ({ security: s, at, current }) => {
+        const { grant: g } = authorized(s, this.proof, ...humans);
+        const a = await historical(at, g, from);
+        const b = to === undefined ? await current() : await historical(at, g, to);
+        const end = to ?? (g.role === 'PLATFORM_ADMIN' ? b.version : g.versions.length);
+        return {
+          from,
+          to: end,
+          diff: compare(scoped(s, g, a.snapshot, from), scoped(s, g, b.snapshot, end)),
+        };
+      },
+      false,
+      this.proof.digest,
+    );
+  }
+  preview(body: unknown, restoreFrom?: number) {
+    fields(body, restoreFrom === undefined ? ['expectedVersion', 'changes'] : ['expectedVersion']);
+    return this.store.access(
+      async ({ security, current, at }) => {
+        const candidate = await prepare(
+          security,
+          this.proof,
+          (await current()).snapshot,
+          at,
+          body,
+          restoreFrom,
+        );
+        return candidate.review();
+      },
+      false,
+      restoreFrom === undefined ? this.proof.digest : undefined,
+    );
+  }
+  rebase(body: unknown) {
+    fields(body, ['expectedVersion', 'changes']);
+    const version = body.expectedVersion;
+    versionNumber(version);
+    return this.store.access(
+      async ({ security: s, current, at }) => {
+        const { grant } = authorized(s, this.proof, 'PLATFORM_ADMIN', 'TENANT_EDITOR');
+        const prior = await historical(at, grant, version);
+        return resolveDraft(s, this.proof, prior.snapshot, (await current()).snapshot, body);
+      },
+      false,
+      this.proof.digest,
+    );
+  }
+  async publish(body: unknown, restoreFrom?: number, reviewed = false) {
     fields(
       body,
       restoreFrom === undefined
-        ? ['reason', 'expectedVersion', 'changes']
-        : ['reason', 'expectedVersion'],
+        ? ['reason', 'expectedVersion', 'changes', 'previewToken']
+        : ['reason', 'expectedVersion', 'previewToken', 'confirmed'],
     );
-    const { expectedVersion, reason, changes } = body;
-    versionNumber(expectedVersion);
+    const { reason, previewToken } = body;
+    versionNumber(body.expectedVersion);
     check(validText(reason, 300) && reason.trim(), 'A reason of 1–300 characters is required');
     let response: Revision | undefined;
     const committed = await this.store.commit(async (base, at, s) => {
-      const { user, grant: g } = authorized(s, this.proof, 'PLATFORM_ADMIN', 'TENANT_EDITOR');
-      const admin = g.role === 'PLATFORM_ADMIN';
-      allow(admin || restoreFrom === undefined);
-      checkExpected(admin ? base.version : g.versions.length, expectedVersion);
-      if (!admin) {
-        const ids = visible(s, g, base);
+      const { user, grant, snapshot, operations, review } = await prepare(
+        s,
+        this.proof,
+        base,
+        at,
+        body,
+        restoreFrom,
+      );
+      if (restoreFrom !== undefined)
+        check(body.confirmed === true, 'Explicit restore confirmation required');
+      if (
+        reviewed ||
+        restoreFrom !== undefined ||
+        previewToken !== undefined ||
+        operations.some((c) => c.kind === 'revise')
+      ) {
+        check(typeof previewToken === 'string' && previewToken.length === 43, 'Preview required');
         check(
-          Array.isArray(changes) && changes.length > 0 && changes.length <= 100,
-          'Provide 1–100 changes',
+          review().previewToken === previewToken,
+          'Preview changed. Review the current impact again.',
+          'conflict',
         );
-        for (const item of changes as unknown[]) {
-          allow(item && typeof item === 'object' && 'kind' in item && 'tenantId' in item);
-          allow(
-            (item.kind === 'set' || item.kind === 'unset') &&
-              typeof item.tenantId === 'string' &&
-              ids.has(item.tenantId),
-          );
-        }
       }
-      const snapshot =
-        restoreFrom === undefined
-          ? applyChanges(base, changes)
-          : await this.restore(restoreFrom, base.version, at);
       const revision: Revision = {
         version: snapshot.version,
         parentVersion: base.version,
@@ -217,29 +277,14 @@ export class ConfigService {
         snapshot,
       };
       evolve(s, base, snapshot, restoreFrom, user);
-      const resource =
+      const affected =
         restoreFrom === undefined
-          ? JSON.stringify(
-              (changes as Change[]).map((c) =>
-                c.kind === 'tenant'
-                  ? [c.kind, c.tenant.id]
-                  : c.kind === 'definition'
-                    ? [c.kind, c.definition.key]
-                    : [c.kind, c.tenantId, c.key],
-              ),
-            )
+          ? JSON.stringify(operations.map(resource))
           : 'revision/' + restoreFrom;
-      audit(s, user, restoreFrom === undefined ? 'publish' : 'rollback', resource, revision);
-      if (!admin) response = localRevision(s, g, snapshot);
+      audit(s, user, restoreFrom === undefined ? 'publish' : 'rollback', affected, revision);
+      if (grant.role !== 'PLATFORM_ADMIN') response = localRevision(s, grant, snapshot);
       return revision;
     });
     return response ?? committed;
-  }
-  private async restore(version: number, current: number, at: HistoryReader) {
-    versionNumber(version);
-    const target = await at(version);
-    check(target, 'Revision not found', 'missing');
-    check(target.version < current, 'Choose an earlier revision');
-    return immutable({ ...structuredClone(target.snapshot), version: nextVersion(current) });
   }
 }

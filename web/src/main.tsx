@@ -3,10 +3,11 @@ import { Administration } from './Administration';
 import type { Projection } from '../../src/application/access';
 import React, { useEffect, useState, useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Resolver, type Snapshot, type Value, type Revision } from '../../src/core/model';
-import { Editor } from './Editor';
+import { Resolver, type Snapshot, type Value, type Change } from '../../src/core/model';
+import { Editor, type Form } from './Editor';
 import { useWorkspace } from './use-workspace';
-import { api, type Draft } from './workspace';
+import { History } from './History';
+import { isStale, type Batch } from './draft';
 import './style.css';
 type View = 'Settings' | 'History' | 'Live clients' | 'Access';
 function rows(snapshot: Snapshot, id: string) {
@@ -22,36 +23,6 @@ function ValueText({ value }: { value: Value }) {
   );
 }
 
-function RevisionDetails({ version, close }: { version: number; close: () => void }) {
-  const [details, setDetails] = useState<Revision | null>(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]);
-    void api<Revision>('/revisions/' + version, undefined, signal)
-      .then((data) => {
-        if (!controller.signal.aborted) setDetails(data);
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) setError(err.message);
-      });
-    return () => controller.abort();
-  }, [version]);
-  return (
-    <div className="overlay" onClick={close}>
-      <div className="modal" role="dialog" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <h2>Snapshot v{version}</h2>
-          <button className="icon" onClick={close}>
-            ×
-          </button>
-        </div>
-        <pre>{error || (details ? JSON.stringify(details.snapshot, null, 2) : 'Loading…')}</pre>
-      </div>
-    </div>
-  );
-}
-
 function App({ profile, logout }: { profile: Profile; logout: () => void }) {
   const admin = profile.role === 'PLATFORM_ADMIN';
   const edit = admin || profile.role === 'TENANT_EDITOR';
@@ -59,9 +30,18 @@ function App({ profile, logout }: { profile: Profile; logout: () => void }) {
   if (admin) tabs.push('Access');
   const { workspace, connected, loadError, reload } = useWorkspace();
   const snapshot = workspace?.snapshot;
-  const history = workspace?.history ?? [];
-  const [details, setDetails] = useState<number | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [batch, setBatch] = useState<Batch | null>(null);
+  const [dialog, setDialog] = useState<{ initial: Form | null } | null>(null);
+  const dirty = !!batch?.changes.length;
+  useEffect(() => {
+    if (!dirty && !dialog) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty, dialog]);
   const [tenant, setTenant] = useState('blr');
   const [view, setView] = useState<View>('Settings');
   const [search, setSearch] = useState('');
@@ -88,12 +68,19 @@ function App({ profile, logout }: { profile: Profile; logout: () => void }) {
     pathNames.unshift(current.name);
     current = tenants.find((t) => t.id === current?.parentId);
   }
-  function open(operation: Draft['operation']) {
-    if (workspace) {
-      setNotice('');
-      setDraft({ base: workspace, tenant, operation });
-    }
+  function open(change?: Change) {
+    if (!workspace) return;
+    const current = batch ?? { base: workspace, changes: [], reason: '' };
+    setNotice('');
+    setBatch(current);
+    setDialog({ initial: change ? { index: current.changes.length, change } : null });
   }
+  function done(message: string) {
+    setNotice(message);
+    reload();
+  }
+  const stale = dirty && (!workspace || isStale(batch, workspace));
+  const blocked = stale || (batch?.changes.length ?? 0) >= 100;
   function tree(parent: string | null, depth = 0): React.ReactNode {
     return tenants
       .filter((t) => t.parentId === parent)
@@ -119,7 +106,7 @@ function App({ profile, logout }: { profile: Profile; logout: () => void }) {
   }
   return (
     <div className="shell">
-      <aside inert={!!draft || !!details}>
+      <aside inert={!!dialog}>
         <div className="brand">
           <div className="logo">
             <span>◈</span>
@@ -149,8 +136,10 @@ function App({ profile, logout }: { profile: Profile; logout: () => void }) {
             <button
               className="icon"
               title="Add tenant"
-              disabled={!workspace}
-              onClick={() => open({ type: 'tenant' })}
+              disabled={!workspace || blocked}
+              onClick={() =>
+                open({ kind: 'tenant', tenant: { id: '', name: '', parentId: tenant } })
+              }
             >
               +
             </button>
@@ -160,7 +149,12 @@ function App({ profile, logout }: { profile: Profile; logout: () => void }) {
         <div className="account">
           <b>{profile.display}</b>
           <small>{profile.role?.replaceAll('_', ' ')}</small>
-          <button className="nav" onClick={logout}>
+          <button
+            className="nav"
+            onClick={() => {
+              if (!dirty || window.confirm('Discard the unsaved draft and sign out?')) logout();
+            }}
+          >
             Sign out
           </button>
         </div>
@@ -172,7 +166,7 @@ function App({ profile, logout }: { profile: Profile; logout: () => void }) {
           </div>
         </div>
       </aside>
-      <main inert={!!draft || !!details}>
+      <main inert={!!dialog}>
         <header>
           <div>
             <div className="breadcrumb">
@@ -208,14 +202,38 @@ function App({ profile, logout }: { profile: Profile; logout: () => void }) {
             {view === 'Settings' && admin && (
               <button
                 className="primary"
-                disabled={!workspace}
-                onClick={() => open({ type: 'definition' })}
+                disabled={!workspace || blocked}
+                onClick={() =>
+                  open({
+                    kind: 'definition',
+                    definition: { key: '', description: '', type: 'string', defaultValue: '' },
+                  })
+                }
               >
                 + New setting
               </button>
             )}
           </div>
         </header>
+        {dirty && (
+          <div className="draft-banner">
+            <div>
+              <b>
+                {batch.changes.length} unsaved {batch.changes.length === 1 ? 'change' : 'changes'}
+              </b>
+              <small>
+                {stale
+                  ? 'Live settings changed. Review conflicts against v' + snapshot?.version + '.'
+                  : 'Draft based on v' +
+                    batch.base.snapshot.version +
+                    ' · Live settings shown below'}
+              </small>
+            </div>
+            <button className="primary" onClick={() => open()}>
+              {stale ? 'Review conflicts' : 'Review draft'}
+            </button>
+          </div>
+        )}
         {loadError && (
           <div className="alert bad" role="alert">
             {loadError}
@@ -309,11 +327,26 @@ function App({ profile, logout }: { profile: Profile; logout: () => void }) {
                             <span className="type">{row.definition.type}</span>
                           </td>
                           <td>
+                            {admin && (
+                              <button
+                                className="secondary definition"
+                                disabled={blocked}
+                                onClick={() => open({ kind: 'revise', definition: row.definition })}
+                              >
+                                Definition
+                              </button>
+                            )}
                             {edit && (
                               <button
                                 className="secondary"
+                                disabled={blocked}
                                 onClick={() => {
-                                  open({ type: 'edit', setting: row });
+                                  open({
+                                    kind: 'set',
+                                    tenantId: tenant,
+                                    key: row.key,
+                                    value: row.value,
+                                  });
                                 }}
                               >
                                 Edit
@@ -329,60 +362,12 @@ function App({ profile, logout }: { profile: Profile; logout: () => void }) {
               </section>
             )}
             {view === 'History' && (
-              <section className="panel">
-                <div className="panel-head">
-                  <div>
-                    <h2>Revisions</h2>
-                    <p>
-                      {admin
-                        ? 'Rollback always creates a higher version.'
-                        : 'Only changes to this view appear here.'}
-                    </p>
-                  </div>
-                </div>
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Version</th>
-                        <th>Description</th>
-                        <th>Created</th>
-                        <th></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {history.map((r) => (
-                        <tr key={r.version}>
-                          <td>
-                            <b>v{r.version}</b>
-                            {r.version === snapshot.version && <small>Current</small>}
-                          </td>
-                          <td>
-                            {r.reason ?? 'Scoped configuration'}
-                            <small>{r.author}</small>
-                          </td>
-                          <td>{r.timestamp ? new Date(r.timestamp).toLocaleString() : '—'}</td>
-                          <td className="history-actions">
-                            <button className="secondary" onClick={() => setDetails(r.version)}>
-                              View
-                            </button>
-                            {admin && r.version < snapshot.version && (
-                              <button
-                                className="secondary"
-                                onClick={() => {
-                                  open({ type: 'rollback', target: r.version });
-                                }}
-                              >
-                                Restore
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
+              <History
+                version={snapshot.version}
+                admin={admin}
+                reload={reload}
+                done={() => done('Configuration restored as a new revision.')}
+              />
             )}
             {view === 'Live clients' && (
               <section className="panel">
@@ -443,17 +428,23 @@ function App({ profile, logout }: { profile: Profile; logout: () => void }) {
         </footer>
       </main>
 
-      {draft && workspace && (
+      {dialog && batch && workspace && (
         <Editor
-          draft={draft}
+          batch={batch}
           workspace={workspace}
-          close={() => setDraft(null)}
+          initial={dialog.initial}
+          update={(next) => setBatch(next.changes.length ? next : null)}
+          close={() => {
+            setDialog(null);
+            if (!dirty) setBatch(null);
+          }}
           reload={reload}
-          published={setNotice}
+          published={() => {
+            setBatch(null);
+            setDialog(null);
+            done('Draft published. Review the revision in History.');
+          }}
         />
-      )}
-      {details && (
-        <RevisionDetails key={details} version={details} close={() => setDetails(null)} />
       )}
     </div>
   );

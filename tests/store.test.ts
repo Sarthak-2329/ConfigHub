@@ -1,3 +1,4 @@
+import { restore } from './session';
 import { session, proof } from './session';
 import { expect, it } from 'vitest';
 import { database, url } from './database';
@@ -44,7 +45,7 @@ async function exercise(first: Store, second: Store) {
     reason: 'publish',
     changes: [{ kind: 'set', tenantId: 'mum', key: 'support.region', value: '🌐' }],
   });
-  const restored = await service.publish({ expectedVersion: 3, reason: 'undo' }, 1);
+  const restored = await restore(service, 3, 1, 'undo');
   expect(restored).toMatchObject({
     version: 4,
     parentVersion: 3,

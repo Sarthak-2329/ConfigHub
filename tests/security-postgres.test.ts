@@ -1,3 +1,4 @@
+import { restore } from './session';
 import { describe, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { ConfigService } from '../src/application/config-service';
@@ -153,7 +154,7 @@ describe.skipIf(!url)('PostgreSQL security boundary', () => {
       if (!('token' in c)) throw new Error('Missing credential');
       const machine = new ConfigService(second, { kind: 'sdk', digest: digest(c.token) });
       expect(await machine.hint()).toBe(1);
-      await service.publish({ expectedVersion: 2, reason: 'Remove branch' }, 1);
+      await restore(service, 2, 1, 'Remove branch');
       await service.publish(batch(3, make('horizon'), set('shared', 97)));
       await expect(machine.hint()).rejects.toMatchObject({ status: 401 });
       await expect(new ConfigService(second, before.proof).read('snapshot')).rejects.toMatchObject({
@@ -168,7 +169,12 @@ describe.skipIf(!url)('PostgreSQL security boundary', () => {
       expect(JSON.stringify(await scoped.read('revision', undefined, 1))).not.toMatch(
         /northstar|33/,
       );
-      await service.publish({ expectedVersion: 4, reason: 'Restore older owner' }, 2);
+      await expect(restore(service, 4, 2, 'Restore older owner')).rejects.toMatchObject({
+        kind: 'conflict',
+      });
+      expect(await first.latestVersion()).toBe(4);
+      expect(await scoped.hint()).toBe(1);
+      await restore(service, 4, 3, 'Retire the replacement first');
       await expect(scoped.read('history')).rejects.toMatchObject({ status: 401 });
       expect((await first.at(4))?.snapshot.overrides.at(-1)?.value).toBe(97);
       expect((await second.verify()).version).toBe(5);

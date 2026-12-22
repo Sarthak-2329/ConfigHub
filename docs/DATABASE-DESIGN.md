@@ -154,11 +154,33 @@ Several ordinary read-committed statements inside one transaction could each see
 | Append-only change log | Usually smaller writes | Reapply changes in order, preserving the behavior of old operations and validating replay. |
 | Periodic checkpoints plus changes | Smaller ordinary writes and occasional large checkpoints | Bound replay distance, maintain both formats and test recovery across checkpoint boundaries. |
 
-At v3, restoring v1 produces v4 with parent v3 and the contents of v1. The original v1, v2 and v3 remain accessible. If tenants or definitions no longer extend the previous lists, the adapter deletes the live overrides, definitions and tenants in that order and rebuilds them inside the same transaction. The same IDs may have different parents or types in the target. It uses transactional `DELETE` and preserves the archive. A failed restore leaves the old head and live state intact.
+At v3, restoring v1 produces v4 with parent v3 and the contents of v1. The original v1, v2 and v3 remain accessible. If tenants or definitions no longer extend the previous lists, the adapter deletes the live overrides, definitions and tenants in that order and rebuilds them inside the same transaction. Phase 5 checks the target against current binding births, parents, the global root and active setting types before changing live rows. A conflicting active identity fails the restore. A retired ID that is absent from the current state receives a new binding if restored. It uses transactional `DELETE` and preserves the archive. A failed restore leaves the old head and live state intact.
 
 History storage grows with the sum of snapshot sizes. Even a small edit still requires assembling and validating a complete workspace. The [roadmap](ROADMAP.md) defers compaction until workload sizes, retention requirements and reconstruction tests justify a more complex format.
 
+### Phase 5 review and definition evolution
+
+A preview reads the base, ownership and grant information from one repeatable-read transaction. A reviewed write repeats the calculation inside the existing head lock. It compares the reviewed scope, operations, warnings and resulting changes with the preview token. No additional lock or durable draft is needed.
+
+A same-type definition revision validates its new default and every override for that key. PostgreSQL's definition update guard stays in force. The existing non-prefix write path rebuilds the live projection in the transaction if a previous definition changed. This incurs extra writes, including tenants and unaffected overrides. It preserves insert-time checks, immutable historical definitions and the existing DDL. No numbered schema migration was added.
+
+The history prototype uses a separate temporary table with a version primary key and a JSONB payload, read back and rolled back after each workload. [Measured results](PHASE-05-REPORT.md#history-experiment) show the difference between JSON byte counts and PostgreSQL relation allocation. There is no production read, write or retention path using the prototype.
+
 ## Indexes and observed plans
+
+### Phase 5 history pages
+
+Run `npm run db:explain` with a disposable `TEST_DATABASE_URL`. The experiment applies both migrations inside a rollback-only fixture. The history part contains 1,000 versions and 1,000 synthetic action records with a restore every tenth version. It includes one 1,000-entry scope map. The recorded PostgreSQL 15.4 plans used a boundary of 700 and requested 21 rows for a 20-row page and one lookahead.
+
+| Query | Observed plan |
+| --- | --- |
+| Admin history | Backward index scan on `config_history_pkey` returned 21 rows. A nested loop joined the audit revision index 21 times. |
+| Grant history | Backward index-only scan on `config_scope_revision_pkey` constrained both grant ID and local version. It returned 21 rows with 21 heap fetches. |
+| Admin restore filter | Merge join over backward scans. The history scan returned 201 rows. The audit scan returned 51 rows and filtered 450 before the 21-row limit. |
+
+The unfiltered plans support the current keys. Selective action filtering can examine many more rows. Measure real selectivity before adding an action and revision index with its own write cost. The page queries select metadata only. Request authentication and page reads skip loading full grant mappings. Other protected reads and writes can still load the grant's version list.
+
+### Earlier projection measurements
 
 All indexes here are B-trees. Each additional index costs disk space and maintenance on relevant inserts, updates and deletes. The plan fixture and results are recorded in the [Phase 2 report](PHASE-02-REPORT.md#query-plan-observations).
 

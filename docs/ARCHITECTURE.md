@@ -28,6 +28,8 @@ The browser and SDK are outside the trusted application. Express resolves the pr
 | Location | Responsibility | Depends on |
 | --- | --- | --- |
 | `src/core/model.ts` | Types, validation, change application, immutable results, resolver and seed data | Language and runtime primitives |
+| `src/core/comparison.ts`, `conflicts.ts` | Stable resource indexing, effective and structural diffs, conflict classification | Domain model and projected values |
+| `src/application/review.ts`, `history.ts` | Authorize candidates, check ownership, bind reviews and cursors to the caller | Domain, security policy, store contract and Node crypto |
 | `src/application/config-service.ts` | Validate publication envelopes, build a revision against the store-provided base or rollback source | Domain and store interface |
 | `src/application/access.ts`, `identity.ts` | Credential checks, scope evaluation, binding lifetimes, projection changes and administrator operations | Domain, Node crypto and store contract |
 | `src/persistence/security.ts` | Map relational identity, grant, credential and audit state into the active transaction | PostgreSQL and security types |
@@ -44,7 +46,7 @@ The browser and SDK are outside the trusted application. Express resolves the pr
 | `src/client/sdk/client.ts`, `transport.ts`, `cache.ts` | Pinned reads, request scheduling, conditional HTTP, SSE, local cache and time limits | Protocol, Node standard library and Fetch |
 | `src/client/config-client.ts` | Legacy numeric API for existing source callers | Domain and Fetch |
 | `examples/booking/` | Independent decision-making application | Locally packed SDK |
-| `web/src/` | Console, version-pinned workspace reads, edit forms and simulations | React, shared domain and HTTP |
+| `web/src/` | Console, pinned workspace reads, tab-local drafts, review and history views, simulations | React, shared domain and HTTP |
 
 The HTTP app accepts an injected store. The tests can use the same handlers with a fresh memory store without starting the normal entry point. The console can use the domain model. The SDK consumes the server's resolved values. Its distributed package has no dependency on the server, React, the database driver or the repository's domain tree. The server imports the v1 protocol module directly.
 
@@ -55,6 +57,12 @@ A snapshot contains a version, tenants, setting definitions and explicit overrid
 For `resolve("mum", "booking.cutoffMinutes")` in the original PostgreSQL seed, check Mumbai first, then Northstar. The memory demo labels Mumbai as Production and Bangalore as Development. Stop at Northstar's 45. The result records `source: "northstar"` and `inherited: true`. Bangalore finds its own 30 and reports `inherited: false`. A missing override all the way to the root selects the definition default of 60 with `source: null`. Only absence triggers fallback. A value of `false`, `0` or `""` terminates the search.
 
 With T tenants, D definitions and R overrides, index construction takes expected O(T + D + R) time and space. Each visited parent path is marked verified. A single indexed lookup takes expected O(h) time for height h. Listing all effective settings takes O(D × h) after indexing. The effective-settings endpoint constructs an index for each request. The administrator and machine effective endpoints use the PostgreSQL lineage query. Scoped human projections are computed inside the service from a coherent workspace. The memory store supplies the full local tree. Both paths reuse the same resolver. Latency under load remains unmeasured.
+
+## Review boundary
+
+The Settings table always shows live data. The [draft](../web/src/draft.ts) keeps an ordered batch and its original workspace while SSE refreshes the live view. Adding an operation changes only React state. Preview, comparison and three-way conflict analysis are authenticated read transactions. No draft table or review queue exists. The server projects both sides before diffing. For scoped forests the effective rows come from the resolver on the complete tree. A local subtree cannot reconstruct a hidden ancestor's contribution.
+
+The console submits a review token with the original operations. The service validates them again and recomputes the impact inside the locked commit. This also protects a proposed override removal if the previously masked parent changed. A stale review requires another preview. Only a committed successor reaches the stream. See [change management](CHANGE-MANAGEMENT-DESIGN.md) for the three sequence diagrams.
 
 ## Write path
 
@@ -91,8 +99,8 @@ sequenceDiagram
 1. Express parses route versions and limits request size. The service checks the envelope, expected version and reason. It passes the store a function that can build a revision using only the supplied base, security state and history reader.
 2. PostgreSQL starts a read-committed transaction and locks the head. It reads current security state and the live base after the wait. The service checks the global version for administrators or the grant-local version for editors. It checks every target before applying the first operation. The callback runs on this locked base. Its rollback lookup uses the same database connection.
 3. The domain applies up to 100 ordered operations to a copy. Earlier creations can be referenced later in the batch. The last assignment to a pair wins. Removing an absent override is valid for a known tenant and setting. Successful results freeze all rows and arrays. A failure discards the copy.
-4. A restore copies an earlier version. Restoring v1 at v3 creates v4 with parent v3. The store revalidates the entire candidate, including its graph and version. A restore can remove tenants, definitions and overrides added after the target.
-5. The PostgreSQL adapter writes the relational differences or replaces the live tree when the structure changes during rollback. It inserts history, updates ownership and scoped mappings, appends the verified actor event, advances the head and commits. Errors, including deferred constraint failures, reject publication.
+4. A restore requires a valid preview, confirmation, reason and compatible current ownership before copying the earlier configuration. Restoring v1 at v3 creates v4 with parent v3. The store revalidates the entire candidate, including its graph and version. A restore can remove tenants, definitions and overrides added after the target.
+5. The PostgreSQL adapter writes the relational differences or replaces the live tree when a definition is revised or a rollback changes the structure. It inserts history, updates ownership and scoped mappings, appends the verified actor event, advances the head and commits. Errors, including deferred constraint failures, reject publication.
 6. Only a resolved commit allows the controller to notify local streams and return 201. A client that loses the response should read the head and history before retrying. Other backend processes discover the committed version through their shared polls.
 
 ## Storage boundary
@@ -107,7 +115,7 @@ Startup applies numbered migrations and checks the active head before listening.
 
 - **SSE.** Each connection gets its current authorized version. The event ID is the decimal version visible to the caller and the data is JSON such as `{"latestVersion":4}`. A two-second timer shares one head lookup and revalidates each subscriber separately. Each socket has a five-second revalidation deadline. It catches changes missed by local notification. A 15-second comment keeps idle connections active. Per-response version checks suppress duplicate or out-of-order hints. Disconnects release subscriptions and the last disconnect stops both timers. A slow socket is closed so EventSource can reconnect. Shutdown ends open streams before closing the server.
 - **Reconnect.** EventSource retries transient disconnects. A new connection authenticates and asks for its visible version regardless of `Last-Event-ID`. Intermediate events can be skipped. Consumers fetch authoritative state, and the console also refreshes every ten seconds.
-- **Console.** Refreshes run serially with a queued follow-up when another hint arrives. The console fetches history and then the exact head revision to keep both views consistent. It ignores older versions within the same history. The initial timestamp helps detect resets in admin history. Scope changes revoke sessions. Requests carry a session-bound header to detect a switch in another tab. Editors capture the original workspace and tenant. A stale form disables Publish. A race after that check still meets the store's version comparison. Closing revision details aborts the pending read.
+- **Console.** Refreshes run serially with a queued follow-up when another hint arrives. The console fetches bounded recent history and then the exact head revision to keep both views consistent. It ignores older versions within the same history. The initial timestamp helps detect resets in admin history. Scope changes revoke sessions. Requests carry a session-bound header to detect a switch in another tab. Editors pin the original workspace for all operations. A stale draft disables publication until explicit rebase and re-review. A race after that check still meets the store's version comparison. Closing revision details aborts the pending read.
 - **SDK.** One scheduler handles periodic revalidation, stream reconnects and retry deadlines. Hints trigger authenticated conditional GETs. At most one snapshot fetch is active at a time. Each operation can pin a frozen view until its own age limit, credential expiry, a confirmed denial or shutdown.
 
 ## SDK projection and client lifecycle

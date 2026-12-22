@@ -1,3 +1,4 @@
+import type { ConfigService } from '../src/application/config-service';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import type { Store } from '../src/application/store';
@@ -46,4 +47,14 @@ export async function session(
       headers: { Cookie: 'confighub=' + secret, 'X-CSRF-Token': digest('csrf:' + secret) },
     };
   }, true);
+}
+
+export async function restore(
+  service: ConfigService,
+  expectedVersion: number,
+  target: number,
+  reason: string,
+) {
+  const { previewToken } = await service.preview({ expectedVersion }, target);
+  return service.publish({ expectedVersion, reason, previewToken, confirmed: true }, target);
 }

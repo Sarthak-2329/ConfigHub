@@ -8,6 +8,7 @@ import {
   checkExpected,
   type BuildRevision,
   type Metadata,
+  type HistoryItem,
   type Section,
   type Store,
 } from '../application/store.js';
@@ -83,12 +84,16 @@ export class PostgresStore implements Store {
     return readRevision(this.pool, version);
   }
 
-  access<T>(work: Work<T>, write = false, readerDigest?: string) {
+  access<T>(work: Work<T>, write = false, readerDigest?: string, skipVersions = false) {
     return transaction(
       this.pool,
       async (client) => {
         if (write) await client.query(sql.lockHead);
-        const before = await loadSecurity(client, write ? undefined : readerDigest);
+        const before = await loadSecurity(
+          client,
+          write ? undefined : readerDigest,
+          !write && skipVersions,
+        );
         const security = write ? structuredClone(before) : before;
         const result = await work({
           security,
@@ -102,7 +107,11 @@ export class PostgresStore implements Store {
               )
             ).rows[0].created_at.toISOString(),
           at: (v) => readRevision(client, v),
-          list: async () => (await client.query<Metadata>(sql.history)).rows,
+          historyPage: async ({ grantId, through, limit, action }) =>
+            (grantId
+              ? await client.query<HistoryItem>(sql.scopedPage, [grantId, through, limit])
+              : await client.query<HistoryItem>(sql.historyPage, [through, limit, action ?? null])
+            ).rows,
           audit: async () =>
             (
               await client.query<Audit>(

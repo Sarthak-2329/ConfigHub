@@ -34,6 +34,7 @@ export type Audit = {
   reason?: string;
 };
 export type Security = {
+  initialBindingVersion: number | null;
   users: Identity[];
   credentials: Credential[];
   bindings: Binding[];
@@ -254,6 +255,7 @@ export function evolve(
 }
 export function initialSecurity(snapshot: Snapshot) {
   const s: Security = {
+    initialBindingVersion: snapshot.version,
     users: [],
     credentials: [],
     bindings: [],

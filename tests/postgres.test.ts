@@ -1,3 +1,4 @@
+import { restore } from './session';
 import { adminRequest, session } from './session';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
@@ -71,10 +72,8 @@ describe.skipIf(!url)('PostgreSQL publication', () => {
         ],
       });
       expect(await second.current()).toEqual(edited);
-      await expect(
-        service.publish({ expectedVersion: 2, reason: 'stale' }, 1),
-      ).rejects.toMatchObject({ kind: 'conflict' });
-      const reset = await service.publish({ expectedVersion: 3, reason: 'undo' }, 1);
+      await expect(restore(service, 2, 1, 'stale')).rejects.toMatchObject({ kind: 'conflict' });
+      const reset = await restore(service, 3, 1, 'undo');
       expect(await second.current()).toEqual(reset);
       expect(reset.snapshot).toEqual({ ...seed, version: 4 });
       await expect(first.overrides('office')).rejects.toMatchObject({ kind: 'missing' });
@@ -90,16 +89,21 @@ describe.skipIf(!url)('PostgreSQL publication', () => {
           { kind: 'set', tenantId: 'district', key: 'rate', value: true },
         ],
       });
-      await service.publish({ expectedVersion: 5, reason: 'restore branch' }, 2);
+      await expect(restore(service, 5, 2, 'unsafe replacement')).rejects.toMatchObject({
+        kind: 'conflict',
+      });
+      expect(await second.latestVersion()).toBe(5);
+      await restore(service, 5, 4, 'retire reused identifiers');
+      await restore(service, 6, 2, 'restore branch');
       expect(await second.current()).toMatchObject({
-        version: 6,
-        parentVersion: 5,
-        snapshot: { ...created.snapshot, version: 6 },
+        version: 7,
+        parentVersion: 6,
+        snapshot: { ...created.snapshot, version: 7 },
       });
       expect(await first.at(2)).toEqual(created);
       expect(await first.at(3)).toEqual(edited);
-      expect((await second.list()).map((r) => r.version)).toEqual([6, 5, 4, 3, 2, 1]);
-      expect((await first.verify()).version).toBe(6);
+      expect((await second.list()).map((r) => r.version)).toEqual([7, 6, 5, 4, 3, 2, 1]);
+      expect((await first.verify()).version).toBe(7);
     },
   );
 
@@ -126,7 +130,7 @@ describe.skipIf(!url)('PostgreSQL publication', () => {
       expect(rows[2].tenant_id).toBe(northstar.tenant_id);
       expect(rows[2].xmin).not.toBe(northstar.xmin);
       expect(await first.current()).toEqual(revision);
-      const restored = await service.publish({ expectedVersion: 2, reason: 'previous order' }, 1);
+      const restored = await restore(service, 2, 1, 'previous order');
       expect(await first.current()).toEqual(restored);
     },
   );
@@ -210,13 +214,20 @@ describe.skipIf(!url)('PostgreSQL publication', () => {
         const added = await service.publish(batch);
         await db.query(`CREATE CONSTRAINT TRIGGER reject_commit AFTER UPDATE ON config_head
         DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION config_reject_mutation()`);
-        await api.post('/api/rollback/1').send({ expectedVersion: 2, reason: 'undo' }).expect(500);
+        const { previewToken } = await service.preview({ expectedVersion: 2 }, 1);
+        await api
+          .post('/api/rollback/1')
+          .send({ expectedVersion: 2, reason: 'undo', previewToken, confirmed: true })
+          .expect(500);
         expect(log).toHaveBeenCalledWith('ConfigHub request failed', '23514');
         expect(publish).not.toHaveBeenCalled();
         expect(await second.current()).toEqual(added);
         expect(await second.at(3)).toBeUndefined();
         await db.query('DROP TRIGGER reject_commit ON config_head');
-        await api.post('/api/rollback/1').send({ expectedVersion: 2, reason: 'retry' }).expect(201);
+        await api
+          .post('/api/rollback/1')
+          .send({ expectedVersion: 2, reason: 'retry', previewToken, confirmed: true })
+          .expect(201);
         expect(publish.mock.calls).toEqual([[3]]);
         expect((await second.current()).snapshot).toEqual({ ...seed, version: 3 });
       } finally {

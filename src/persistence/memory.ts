@@ -1,4 +1,4 @@
-import type { Work } from '../application/store.js';
+import type { Work, HistoryItem } from '../application/store.js';
 import {
   allow,
   evolve,
@@ -43,7 +43,26 @@ export class MemoryStore implements Store {
         current: () => this.current(),
         generatedAt: async (v) => this.revisions[v - 1].timestamp,
         at: (v) => this.at(v),
-        list: () => this.list(),
+        historyPage: async ({ grantId, through, limit, action }) => {
+          if (grantId) {
+            const total = security.grants.find((g) => g.id === grantId)!.versions.length;
+            const top = Math.min(through, total);
+            return Array.from({ length: Math.min(top, limit) }, (_, i) => ({ version: top - i }));
+          }
+          const actors = new Map(this.events.map((e) => [e.revision, e]));
+          const rows: HistoryItem[] = [];
+          for (
+            let i = Math.min(through, this.revisions.length);
+            i > 0 && rows.length < limit;
+            i--
+          ) {
+            const event = actors.get(i);
+            if (action && event?.action !== action) continue;
+            const { snapshot: _, ...metadata } = this.revisions[i - 1];
+            rows.push({ ...metadata, actor: event?.actor ?? null, action: event?.action ?? null });
+          }
+          return rows;
+        },
         audit: async () => structuredClone(this.events.slice(-200).reverse()),
       });
       if (write) this.install(security);

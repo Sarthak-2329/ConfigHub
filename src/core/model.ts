@@ -19,6 +19,7 @@ export type Snapshot = {
 export type Change =
   | { kind: 'tenant'; tenant: Tenant }
   | { kind: 'definition'; definition: Definition }
+  | { kind: 'revise'; definition: Definition }
   | { kind: 'set'; tenantId: string; key: string; value: Value }
   | { kind: 'unset'; tenantId: string; key: string };
 export type Revision = {
@@ -171,6 +172,21 @@ export function applyChanges(previous: Snapshot, changes: unknown): Snapshot {
         definitions.push(d);
         break;
       }
+      case 'revise': {
+        fields(change, ['kind', 'definition']);
+        const d = definition(change.definition);
+        const index = definitions.findIndex((row) => row.key === d.key);
+        check(index >= 0, 'Setting not found', 'missing');
+        check(
+          definitions[index].type === d.type,
+          'Changing a setting type is unsupported. Add a new key.',
+        );
+        for (const row of overrides) if (row.key === d.key) validateValue(d, row.value);
+        definitions[index] = d;
+        break;
+      }
+      case 'remove-definition':
+        throw new DomainError('Removing a definition is unsupported. Retire consumers first.');
       case 'set':
       case 'unset': {
         fields(

@@ -22,15 +22,16 @@ Phase 3 supplied revocable exact-tenant credentials, policy checks in coherent s
 
 Implemented locally. The [SDK design](SDK-DESIGN.md) covers v1 conditional snapshots, immutable reads, retries, SSE recovery, file storage and fail-closed defaults. The [verification report](PHASE-04-REPORT.md) records the package demo, fault tests, PostgreSQL checks and local transfer experiments. Keep the numeric endpoint available while migrating source clients.
 
-## Before Phase 5
-
-Define diff visibility for each role, conflict review and removal semantics before designing the editor. Add fixtures for inherited effects and structural rollback across organizations. Specify how schema changes affect typed consumers, then test the old and new SDK contracts against those cases. Run hosted Linux and Windows CI and rehearse restore with revoked credentials before expanding access.
-
 ## Phase 5 · Editing and history
 
-Add revision diffs, conflict review and a multi-change editor. Define policies for hierarchy changes and schema evolution. Introduce pagination. Compare full snapshots with periodic checkpoints and incremental changes using measured data volumes. Verify reconstruction and rollback before adopting retention rules or compacting history.
+Implemented locally. [Change management design](CHANGE-MANAGEMENT-DESIGN.md) describes ordered drafts, explicit conflict resolution, role-filtered impact, definition evolution and reviewed restore. The [Phase 5 report](PHASE-05-REPORT.md) includes the browser walkthrough, PostgreSQL plans and isolated history experiments. Full snapshots remain authoritative. No archive retention or compaction policy is active.
 
-**Exit criteria.** Users can review the affected branches before publication. Rejected changes leave no partial state. Restore behavior is specified across schema changes and retention boundaries.
+## Before Phase 6
+
+- Choose workload distributions for depth, branch width, definitions, assignments, authorized grants, edit batch size and stream count. Record the PostgreSQL version, hardware and cold or warm cache conditions.
+- Rehearse backup recovery with retired identities, revocations and audit records. Set recovery objectives and define which checks must pass before reopening traffic.
+- Measure lock wait time, token recomputation, fallback checks, filtered history and catalog rebuilds under contention. Include slow subscribers, interrupted requests and failed storage.
+- Run hosted Linux and Windows CI. Establish supported deployment boundaries, TLS termination, credential rotation and user-facing failure behavior before exposing the service beyond loopback.
 
 ## Phase 6 · Operational validation
 

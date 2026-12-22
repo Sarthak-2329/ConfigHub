@@ -32,7 +32,21 @@ it('streams the initial head, successful commits and rollback, then catches up o
     expect(await post('changes', body)).toBe(201);
     await client.expectVersion(2);
     expect(await post('changes', body)).toBe(409);
-    expect(await post('rollback/1', { expectedVersion: 2, reason: 'restore' })).toBe(201);
+    const { previewToken } = await (
+      await fetch(base + '/api/rollback/1/preview', {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expectedVersion: 2 }),
+      })
+    ).json();
+    expect(
+      await post('rollback/1', {
+        expectedVersion: 2,
+        reason: 'restore',
+        previewToken,
+        confirmed: true,
+      }),
+    ).toBe(201);
     await client.expectVersion(3);
     await client.cancel();
     expect(await post('changes', { ...body, expectedVersion: 3 })).toBe(201);

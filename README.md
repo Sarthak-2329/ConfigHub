@@ -26,11 +26,21 @@ The in-memory server creates the following synthetic users with the shared passw
 | `viewer` | Read-only access to Northstar |
 | `horizon` | Editor for Horizon and its Development and Production tenants |
 
-1. Sign in as `editor` and select Northstar. Edit `booking.cutoffMinutes` from 45 to 51, give a reason and publish. Production inherits 51. Development keeps its local 30.
+1. Sign in as `editor` and select Northstar. Edit `booking.cutoffMinutes` from 45 to 51, save to the draft, then **Validate and preview**. Inspect the protected Development override, give a reason and publish. Production inherits 51. Development keeps its local 30.
 2. Sign out. As `viewer`, check Production and open History. You can inspect scoped versions without access to editing or global rollback.
 3. As `horizon`, check that Production still uses 60 and the local version remains 1. To see live updates, use independent browser profiles for different accounts. Tabs in one profile share a cookie.
 4. As `admin`, inspect **Access** for users, grants, credentials and audit records. Adding a tenant directly under Global creates an organization. Use only fictional data and disposable credentials.
 5. Try **Live clients** to compare simulated caches. The console itself uses authenticated server-sent events. A structural rollback may revoke affected assignments. See the [security policy](docs/SECURITY-DESIGN.md).
+
+### Review a concurrent edit and restore it
+
+1. Sign in as `admin` and open the console in a second tab in the same browser. Start from a fresh demo. In tab A, edit Northstar's `booking.cutoffMinutes` to 55 and save to the draft. Preview the change.
+2. In tab B, change that same value to 50, save it to a draft, preview it, enter a reason and publish. Tab A flags its original v1 as stale.
+3. In tab A choose **Check conflicts**. Compare base 45, latest 50 and proposed 55. Choose **Keep proposed change** and **Rebase and preview**. You can also accept the latest value or drop an operation.
+4. Choose **Continue editing in Settings**, set `booking.enabled` to false and save to the draft. Edit or remove individual entries as needed. Preview both operations, supply a reason and publish them as one revision.
+5. In **History** choose **From** on v1 and **To** on v3, then **Compare revisions**. Use **View** to inspect each tenant's historical effective values. **Preview restore** on v1 shows the impact against v3. Provide a reason and check the confirmation box to create v4. The original revisions remain available.
+
+Drafts live in one browser tab. Closing the draft panel keeps its operations. Discarding, signing out, losing access or reloading can lose the draft. **+ Override** can target tenants and keys created earlier in the same batch. Administrators can use **Definition** to revise defaults, descriptions and numeric bounds. All surviving overrides must be valid at that step. Type conversion and direct definition removal are unsupported.
 
 ## Commands
 
@@ -42,6 +52,7 @@ The in-memory server creates the following synthetic users with the shared passw
 | `npm run db:migrate` | Initialize or upgrade the selected database and verify the result |
 | `npm run admin:bootstrap` | Create the first PostgreSQL administrator explicitly, once, on loopback |
 | `npm run db:verify` | Check the ledger, current state, head snapshot and retained legacy revisions without writes |
+| `npm run history:measure` | Compare full, incremental and checkpoint history. Set `TEST_DATABASE_URL` for temporary JSONB storage and readback measurements |
 | `npm run db:explain` | Run representative query plans against a disposable test database |
 | `npm run typecheck` | Check server, SDK, frontend, tests and tool configuration with strict TypeScript |
 | `npm test` | Run Vitest and Supertest. The database cases require `TEST_DATABASE_URL` |
@@ -142,10 +153,16 @@ See the [complete access matrix](docs/SECURITY-DESIGN.md#access-matrix). Only he
 | GET | `/api/definitions` | Current version and ordered setting definitions |
 | GET | `/api/tenants/:id/overrides` | Current version and explicit assignments at this tenant only |
 | GET | `/api/tenants/:id/effective` | Version and settings with source and inheritance flags |
-| GET | `/api/revisions` | Admin metadata or local versions, newest first |
+| GET | `/api/history` | Keyset page with `items` and `nextCursor`. Supports `limit` (1–50), `through`, `cursor` and administrator-only `action=publish` or `action=rollback` |
+| GET | `/api/revisions` | Compatibility array of the newest 20 visible revisions. Supplying page parameters returns the paginated shape |
+| GET | `/api/revisions/compare?from=1&to=2` | Scoped structural and effective diff. Omit `to` for the current view |
 | GET | `/api/revisions/:version` | One authorized view of a revision |
-| POST | `/api/changes` | 201 and the newly committed revision |
-| POST | `/api/rollback/:version` | 201 and a new revision containing the selected earlier state |
+| POST | `/api/changes/preview` | Validate the ordered batch and return its authorized impact and review token |
+| POST | `/api/changes/rebase` | Classify conflicts against the latest permitted state without writing |
+| POST | `/api/changes/publish` | Require the token, revalidate under lock and return 201 on commit |
+| POST | `/api/changes` | Existing direct batch endpoint. A supplied token is checked. Definition revisions always require one |
+| POST | `/api/rollback/:version/preview` | Review an earlier version against the current head and ownership |
+| POST | `/api/rollback/:version` | Require preview token, reason and `confirmed: true`. Create a successor and return 201 |
 | GET | `/api/sdk/v1/tenants/:id/snapshot` | SDK credential only. 200 with typed effective settings and ETag or 304 after authorization |
 | GET | `/api/stream` | SSE hints for the caller’s view |
 
@@ -166,10 +183,13 @@ Send JSON with `Content-Type: application/json`. For example, as a platform admi
 }
 ```
 
-To undo that batch, POST `{"expectedVersion":2,"reason":"Restore original cutoffs"}` to `/api/rollback/1`. The result has `version: 3` and `parentVersion: 2`.
+For a reviewed write, POST the same `expectedVersion` and `changes` without the reason to `/api/changes/preview`. Include the returned `previewToken` and a reason with those same operations at `/api/changes/publish`. A conflict requires a new review. The console uses this workflow.
+
+To undo the example batch, POST `{"expectedVersion":2}` to `/api/rollback/1/preview`. Review the response and send `{"expectedVersion":2,"reason":"Restore original cutoffs","confirmed":true,"previewToken":"<returned token>"}` to `/api/rollback/1`. The result has `version: 3` and `parentVersion: 2`. An active tenant identity or type conflict rejects the restore.
 
 - A request may contain 1–100 ordered changes and a nonblank reason of up to 300 characters. The JSON body limit is 256 KiB. Unknown fields are rejected.
 - The other change kinds are `{"kind":"tenant","tenant":{"id":"pune","name":"Pune","parentId":"northstar"}}` and `{"kind":"definition","definition":{"key":"limit","type":"number","description":"Quota","defaultValue":5,"min":0,"max":10}}`.
+- Use `kind: "revise"` with a complete same-key, same-type definition for a reviewed catalog update. Constraints are checked against the default and every explicit assignment.
 - IDs and keys are case-sensitive, 1–96 ASCII characters, beginning with a letter or digit. Remaining characters may also include `_`, `.` and `-`. Tenant names are nonblank and at most 100 characters. Descriptions are required strings of at most 500 characters.
 - Types are `boolean`, `string` and `number`. Strings can be empty and have a 4,000-character limit. Numbers must be finite and meet optional inclusive bounds. Text limits count UTF-16 code units. NUL and lone surrogates are rejected.
 - Publication and history versions are positive safe integers. URL versions use decimal digits without leading zeros. The request must name the version originally reviewed.
@@ -209,6 +229,8 @@ The original source-only `ConfigClient` and numeric effective-value endpoint rem
 
 ## Further reading
 
+- [Drafts, review tokens, conflicts and safe restoration](docs/CHANGE-MANAGEMENT-DESIGN.md)
+- [Phase 5 test results and storage measurements](docs/PHASE-05-REPORT.md)
 - [Security design, access matrix and walkthrough](docs/SECURITY-DESIGN.md)
 - [Phase 3 implementation and verification](docs/PHASE-03-REPORT.md)
 - [Architecture and data flow](docs/ARCHITECTURE.md)
