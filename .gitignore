@@ -12,3 +12,5 @@ coverage/
 *.pfx
 .DS_Store
 Thumbs.db
+*.tgz
+.confighub-cache/

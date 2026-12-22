@@ -9,7 +9,12 @@ export default defineConfig(() => {
       host: '127.0.0.1',
       port: 5173,
       strictPort: true,
-      proxy: { '/api': `http://${host === '::1' ? '[::1]' : host}:${port}` },
+      proxy: {
+        '/api': {
+          changeOrigin: false,
+          target: `http://${host === '::1' ? '[::1]' : host}:${port}`,
+        },
+      },
     },
   };
 });

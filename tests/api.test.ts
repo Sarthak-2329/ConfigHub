@@ -1,14 +1,16 @@
 import { seed } from '../src/core/model';
 import type { Effective, Override } from '../src/core/model';
 import { describe, it, expect, beforeEach } from 'vitest';
-import request from 'supertest';
+import { adminRequest as request, session } from './session';
 import { createApp } from '../src/server/app';
 import { MemoryStore } from '../src/persistence/memory';
 import { ConfigClient } from '../src/client/config-client';
 describe('configuration API', () => {
   let app: ReturnType<typeof createApp>;
-  beforeEach(() => {
-    app = createApp(new MemoryStore());
+  beforeEach(async () => {
+    const store = new MemoryStore();
+    await session(store);
+    app = createApp(store);
   });
   it('returns versioned sections in the memory demo', async () => {
     await request(app).get('/api/tenants').expect(200, { version: 1, tenants: seed.tenants });

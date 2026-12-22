@@ -1,5 +1,8 @@
+import { serialize, entityTag } from '../client/sdk/protocol.js';
+import { AccessError, allow, digest, authenticate, type Proof } from '../application/access.js';
+import { IdentityService } from '../application/identity.js';
 import express from 'express';
-import { DomainError, Resolver, check, identifier, versionNumber } from '../core/model.js';
+import { DomainError, check, versionNumber } from '../core/model.js';
 import { ConfigService } from '../application/config-service.js';
 import type { Store } from '../application/store.js';
 import { VersionStream } from './stream.js';
@@ -12,60 +15,164 @@ function parseVersion(raw: unknown) {
   return version;
 }
 
-export function createApp(store: Store, stream = new VersionStream(store)) {
+export function createApp(store: Store, stream = new VersionStream(store), demo = false) {
   const app = express();
-  const service = new ConfigService(store);
+  const identity = new IdentityService(store);
+  const secure = process.env.NODE_ENV === 'production';
+  const cookie = secure ? '__Host-confighub' : 'confighub';
+  const options = { httpOnly: true, sameSite: 'strict' as const, secure, path: '/' };
+  const attempts = new Map<string, { count: number; until: number }>();
   app.disable('x-powered-by');
-  app.use('/api', (_req, res, next) => {
-    res.set('Cache-Control', 'no-store');
+  app.use((_req, res, next) => {
+    res.set({
+      'Referrer-Policy': 'no-referrer',
+      'X-Frame-Options': 'DENY',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    if (secure)
+      res.set(
+        'Content-Security-Policy',
+        "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; style-src 'self' 'unsafe-inline'",
+      );
+    next();
+  });
+  app.set('etag', false);
+  app.use('/api', (req, res, next) => {
+    res.set({ 'Cache-Control': 'no-store', 'Cross-Origin-Resource-Policy': 'same-origin' });
+    if (!['127.0.0.1', 'localhost', '[::1]'].includes(req.hostname)) throw new AccessError(403);
+    const origin = req.get('origin');
+    if (origin && !(origin === (secure ? 'https://' : 'http://') + req.get('host')))
+      throw new AccessError(403);
+    if (req.get('sec-fetch-site') === 'cross-site') throw new AccessError(403);
     next();
   });
   app.use(express.json({ limit: '256kb' }));
   app.get('/api/health', async (_req, res) => {
-    res.json({ status: 'ok', version: await store.latestVersion() });
+    await store.latestVersion();
+    res.json({ status: 'ok', demo });
   });
-  app.get('/api/snapshot', async (_req, res) => {
-    res.json((await store.current()).snapshot);
+  app.post('/api/login', async (req, res) => {
+    allow(req.get('x-confighub') === '1');
+    const ip = req.socket.remoteAddress ?? 'local';
+    let bucket = attempts.get(ip);
+    if (!bucket || bucket.until <= Date.now()) {
+      bucket = { count: 0, until: Date.now() + 60000 };
+      attempts.set(ip, bucket);
+    }
+    if (++bucket.count > 10) throw new AccessError(429);
+    const session = await identity.login(req.body);
+    res
+      .cookie(cookie, session.token, { ...options, expires: new Date(session.expires) })
+      .json({ ok: true });
   });
-  app.get('/api/tenants', async (_req, res) => {
-    res.json(await store.tenants());
-  });
-  app.get('/api/definitions', async (_req, res) => {
-    res.json(await store.definitions());
-  });
-  app.get('/api/tenants/:id/overrides', async (req, res) => {
-    identifier(req.params.id);
-    res.json(await store.overrides(req.params.id));
-  });
-  app.get('/api/tenants/:id/effective', async (req, res) => {
-    identifier(req.params.id);
-    const snapshot = await store.forTenant(req.params.id);
-    res.json({ version: snapshot.version, settings: new Resolver(snapshot).all(req.params.id) });
-  });
-  app.get('/api/revisions', async (_req, res) => {
-    res.json(await store.list());
-  });
-  app.get('/api/revisions/:version', async (req, res) => {
-    res.json(await service.revision(parseVersion(req.params.version)));
-  });
-  app.post(['/api/changes', '/api/rollback/:version'], async (req, res) => {
-    const json = req.is('application/json');
-    if (!json) {
-      res.status(json === null ? 400 : 415).json({ message: 'Expected a JSON request body' });
+  function proof(res: express.Response): Proof {
+    return res.locals.proof;
+  }
+  app.use('/api', async (req, res, next) => {
+    const bearer = req.get('authorization');
+    const raw = req
+      .get('cookie')
+      ?.split(/;\s*/)
+      .find((x) => x.startsWith(cookie + '='))
+      ?.slice(cookie.length + 1);
+    if (bearer !== undefined && (raw || !/^Bearer [A-Za-z0-9_-]{43}$/.test(bearer)))
+      throw new AccessError(401);
+    if (!bearer && !raw) throw new AccessError(401);
+    const p: Proof = bearer
+      ? { kind: 'sdk', digest: digest(bearer.slice(7)) }
+      : { kind: 'session', digest: digest(raw!) };
+    const principal = await store.access(
+      async ({ security }) => authenticate(security, p).user.id,
+      false,
+      p.digest,
+    );
+    res.locals = { proof: p, principal };
+    if (p.kind === 'session') {
+      res.locals.csrf = digest('csrf:' + raw);
+      if (
+        req.method === 'GET' &&
+        req.get('x-csrf-token') &&
+        req.get('x-csrf-token') !== res.locals.csrf
+      )
+        throw new AccessError(401);
+      if (req.method !== 'GET' && req.method !== 'HEAD')
+        allow(req.get('x-csrf-token') === res.locals.csrf);
+    }
+    if (req.method === 'POST' && !req.is('application/json')) {
+      res
+        .status(req.is('application/json') === null ? 400 : 415)
+        .json({ message: 'Expected a JSON request body' });
       return;
     }
-    const version = req.params.version;
-    const revision = await service.publish(
+    next();
+  });
+  app.get('/api/me', async (_req, res) => {
+    res.json({ ...(await identity.profile(proof(res))), csrf: res.locals.csrf });
+  });
+  app.post('/api/logout', async (_req, res) => {
+    await identity.logout(proof(res));
+    res.clearCookie(cookie, options).json({ ok: true });
+  });
+  app.get('/api/admin', async (_req, res) => {
+    res.json(await identity.directory(proof(res)));
+  });
+  app.get('/api/admin/audit', async (_req, res) => {
+    res.json(await identity.directory(proof(res), true));
+  });
+  app.post('/api/admin/:action', async (req, res) => {
+    res.json(await identity.manage(proof(res), req.params.action, req.body));
+  });
+  const service = (res: express.Response) => new ConfigService(store, proof(res));
+  app.get('/api/sdk/v1/tenants/:id/snapshot', async (req, res) => {
+    const snapshot = await service(res).sdkSnapshot(req.params.id);
+    const body = serialize(snapshot);
+    const tag = entityTag(body);
+    const checked = Date.now();
+    if (checked >= Date.parse(snapshot.authorizedUntil)) throw new AccessError(401);
+    res.set({
+      'Cache-Control': 'private, no-store',
+      ETag: tag,
+      'ConfigHub-Validated-At': new Date(checked).toISOString(),
+    });
+    res.vary('Authorization');
+    // If-None-Match on GET uses weak comparison. Our tags are quoted hexadecimal.
+    const match = req.get('If-None-Match')?.trim();
+    if (match === '*' || match?.split(',').some((t) => t.trim().replace(/^W\//, '') === tag)) {
+      res.status(304).end();
+      return;
+    }
+    res.type('application/json').end(body);
+  });
+  for (const operation of ['snapshot', 'tenants', 'definitions'] as const)
+    app.get('/api/' + operation, async (_req, res) => {
+      res.json(await service(res).read(operation));
+    });
+  for (const operation of ['overrides', 'effective'] as const)
+    app.get('/api/tenants/:id/' + operation, async (req, res) => {
+      res.json(await service(res).read(operation, String(req.params.id)));
+    });
+  app.get('/api/revisions', async (_req, res) => {
+    res.json(await service(res).read('history'));
+  });
+  app.get('/api/revisions/:version', async (req, res) => {
+    res.json(await service(res).read('revision', undefined, parseVersion(req.params.version)));
+  });
+  app.post(['/api/changes', '/api/rollback/:version'], async (req, res) => {
+    const revision = await service(res).publish(
       req.body,
-      version === undefined ? undefined : parseVersion(version),
+      req.params.version === undefined ? undefined : parseVersion(req.params.version),
     );
     stream.publish(revision.version);
     res.status(201).json(revision);
   });
-  app.head('/api/stream', (_req, res) => {
+  app.head('/api/stream', async (_req, res) => {
+    await service(res).hint();
     res.type('text/event-stream').end();
   });
-  app.get('/api/stream', (_req, res) => stream.connect(res));
+  app.get('/api/stream', async (_req, res) => {
+    await service(res).hint();
+    stream.connect(res, proof(res));
+  });
   app.use('/api', (_req, res) => {
     res.status(404).json({ message: 'Route not found' });
   });
@@ -73,6 +180,10 @@ export function createApp(store: Store, stream = new VersionStream(store)) {
     (err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
       if (res.headersSent) {
         next(err);
+        return;
+      }
+      if (err instanceof AccessError) {
+        res.status(err.status).json({ message: err.message });
         return;
       }
       if (err instanceof DomainError) {
@@ -97,7 +208,14 @@ export function createApp(store: Store, stream = new VersionStream(store)) {
           return;
         }
       }
-      console.error(err);
+      const code =
+        err instanceof Error &&
+        'code' in err &&
+        typeof err.code === 'string' &&
+        /^[0-9A-Z]{5}$/.test(err.code)
+          ? err.code
+          : 'unknown';
+      console.error('ConfigHub request failed', code);
       res.status(500).json({ message: 'Unexpected server error' });
     },
   );

@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import request from 'supertest';
+import { adminRequest as request, session } from './session';
 import { createApp } from '../src/server/app';
 import { MemoryStore } from '../src/persistence/memory';
 import { VersionStream } from '../src/server/stream';
@@ -7,8 +7,9 @@ import { seed } from '../src/core/model';
 
 let store: MemoryStore;
 let app: ReturnType<typeof createApp>;
-beforeEach(() => {
+beforeEach(async () => {
   store = new MemoryStore();
+  await session(store);
   app = createApp(store);
 });
 const write = { kind: 'set', tenantId: 'blr', key: 'booking.cutoffMinutes', value: 65 };

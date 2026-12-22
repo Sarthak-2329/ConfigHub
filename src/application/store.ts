@@ -1,9 +1,26 @@
+import type { Security, Audit } from './access.js';
 import { check, nextVersion, Resolver, type Revision, type Snapshot } from '../core/model.js';
 
 export type Metadata = Omit<Revision, 'snapshot'>;
 
 export type HistoryReader = (version: number) => Promise<Revision | undefined>;
-export type BuildRevision = (base: Snapshot, at: HistoryReader) => Promise<Revision>;
+export type BuildRevision = (
+  base: Snapshot,
+  at: HistoryReader,
+  security: Security,
+) => Promise<Revision>;
+export interface Context extends Pick<
+  Store,
+  'tenants' | 'definitions' | 'overrides' | 'forTenant'
+> {
+  security: Security;
+  current(): Promise<Revision>;
+  at: HistoryReader;
+  generatedAt(version: number): Promise<string>;
+  list(): Promise<Metadata[]>;
+  audit(): Promise<Audit[]>;
+}
+export type Work<T> = (ctx: Context) => Promise<T>;
 export type Section<K extends Exclude<keyof Snapshot, 'version'>> = Pick<Snapshot, 'version' | K>;
 
 export interface Store {
@@ -16,7 +33,8 @@ export interface Store {
   overrides(id: string): Promise<Section<'overrides'>>;
   list(): Promise<Metadata[]>;
   at(version: number): Promise<Revision | undefined>;
-  commit(proposal: Revision | BuildRevision, expected: number): Promise<Revision>;
+  access<T>(work: Work<T>, write?: boolean, readerDigest?: string): Promise<T>;
+  commit(proposal: Revision | BuildRevision, expected?: number): Promise<Revision>;
   close(): Promise<void>;
 }
 

@@ -1,3 +1,4 @@
+import { adminRequest, session } from './session';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import request from 'supertest';
@@ -14,18 +15,17 @@ describe.skipIf(!url)('PostgreSQL publication', () => {
     async ({ pg }) => {
       const { first, service } = pg;
       await first.init();
-      const api = request(createApp(first));
+      await session(first);
+      const api = adminRequest(createApp(first));
       const { snapshot } = await service.publish(batch);
       await api.get('/api/tenants').expect(200, { version: 2, tenants: snapshot.tenants });
       await api
         .get('/api/definitions')
         .expect(200, { version: 2, definitions: snapshot.definitions });
-      await api
-        .get('/api/tenants/office/overrides')
-        .expect(200, {
-          version: 2,
-          overrides: [{ tenantId: 'office', key: 'booking.enabled', value: false }],
-        });
+      await api.get('/api/tenants/office/overrides').expect(200, {
+        version: 2,
+        overrides: [{ tenantId: 'office', key: 'booking.enabled', value: false }],
+      });
       await api.get('/api/tenants/mum/overrides').expect(200, { version: 2, overrides: [] });
       for (const path of ['effective', 'overrides']) {
         await api.get('/api/tenants/bad%20id/' + path).expect(400);
@@ -58,6 +58,7 @@ describe.skipIf(!url)('PostgreSQL publication', () => {
     async ({ pg }) => {
       const { first, second, service } = pg;
       await first.init();
+      await session(first);
       const created = await service.publish(batch);
       const edited = await service.publish({
         expectedVersion: 2,
@@ -107,6 +108,7 @@ describe.skipIf(!url)('PostgreSQL publication', () => {
     async ({ pg }) => {
       const { first, db, service } = pg;
       await first.init();
+      await session(first);
       async function identity() {
         const { rows } = await db.query(
           'SELECT tenant_id, xmin::text,ordinal FROM config_override ORDER BY ordinal',
@@ -134,6 +136,7 @@ describe.skipIf(!url)('PostgreSQL publication', () => {
     async ({ pg }) => {
       const { first, second, service } = pg;
       await first.init();
+      await session(first);
       await second.init();
       const stream = new VersionStream(second);
       const server = createApp(second, stream).listen(0, '127.0.0.1');
@@ -160,9 +163,10 @@ describe.skipIf(!url)('PostgreSQL publication', () => {
     async ({ pg }) => {
       const { first, second } = pg;
       await first.init();
+      await session(first);
       const stream = new VersionStream(first);
       const publish = vi.spyOn(stream, 'publish');
-      const api = request(createApp(first, stream));
+      const api = adminRequest(createApp(first, stream));
       const changes = [...extra, { kind: 'set', tenantId: 'district', key: 'rate', value: 3 }];
       await api
         .post('/api/changes')
@@ -179,14 +183,15 @@ describe.skipIf(!url)('PostgreSQL publication', () => {
     async ({ pg }) => {
       const { first, second, db, service } = pg;
       await first.init();
+      await session(first);
       const stream = new VersionStream(first);
       const publish = vi.spyOn(stream, 'publish');
-      const api = request(createApp(first, stream));
+      const api = adminRequest(createApp(first, stream));
       // Force a failure only after the projected tenant was actually inserted.
       await db.query(`CREATE FUNCTION reject_insert() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN
         IF EXISTS(SELECT FROM config_tenant WHERE id='office') THEN
-          RAISE EXCEPTION 'after current state';
+          RAISE EXCEPTION 'after current state' USING ERRCODE='P0021';
         END IF;
         RETURN NEW;
       END $$;
@@ -198,9 +203,7 @@ describe.skipIf(!url)('PostgreSQL publication', () => {
           .post('/api/changes')
           .send(batch)
           .expect(500, { message: 'Unexpected server error' });
-        expect(log).toHaveBeenCalledWith(
-          expect.objectContaining({ message: 'after current state' }),
-        );
+        expect(log).toHaveBeenCalledWith('ConfigHub request failed', 'P0021');
         expect((await second.current()).snapshot).toEqual(seed);
         expect(await second.at(2)).toBeUndefined();
         await db.query('DROP TRIGGER reject_insert ON config_history');
@@ -208,9 +211,7 @@ describe.skipIf(!url)('PostgreSQL publication', () => {
         await db.query(`CREATE CONSTRAINT TRIGGER reject_commit AFTER UPDATE ON config_head
         DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION config_reject_mutation()`);
         await api.post('/api/rollback/1').send({ expectedVersion: 2, reason: 'undo' }).expect(500);
-        expect(log).toHaveBeenCalledWith(
-          expect.objectContaining({ message: 'Unsupported UPDATE on config_head' }),
-        );
+        expect(log).toHaveBeenCalledWith('ConfigHub request failed', '23514');
         expect(publish).not.toHaveBeenCalled();
         expect(await second.current()).toEqual(added);
         expect(await second.at(3)).toBeUndefined();
@@ -229,12 +230,13 @@ describe.skipIf(!url)('PostgreSQL publication', () => {
     async ({ pg }) => {
       const { first, second, db } = pg;
       await Promise.all([first.init(), second.init()]);
+      await session(first);
       const gate = await db.connect();
       const stream = new VersionStream(first);
       const publish = vi.spyOn(stream, 'publish');
       const server = createApp(first, stream).listen(0, '127.0.0.1');
       await once(server, 'listening');
-      const other = request(createApp(second));
+      const other = adminRequest(createApp(second));
       const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
       const started: Promise<request.Response>[] = [];
       try {
@@ -249,7 +251,7 @@ describe.skipIf(!url)('PostgreSQL publication', () => {
         DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION wait_at_commit()`);
         await gate.query('BEGIN');
         await gate.query('SELECT pg_advisory_xact_lock(8921,$1)', [pid]);
-        const winner = request(server)
+        const winner = adminRequest(server)
           .post('/api/changes')
           .send(batch)
           .then((r) => r);

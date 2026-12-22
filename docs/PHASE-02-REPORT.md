@@ -88,4 +88,4 @@ The application is still unauthenticated. Keep it on loopback with synthetic dat
 
 The startup checks were HTTP smoke tests. No new interactive browser test, hosted CI run, realistic load test, failover exercise or restore from an operator backup was performed. Rehearse the migration and recovery on a representative copy before using any existing data.
 
-For [Phase 3](ROADMAP.md#before-phase-3), define organizational ownership, parent visibility, actor identity and an access matrix for both users and SDKs. Include permissions for history, rollback, cached values, streams and revocation. Prepare negative tests using unrelated organizations before introducing authentication or authorization.
+For [Phase 3](PHASE-03-REPORT.md), define organizational ownership, parent visibility, actor identity and an access matrix for both users and SDKs. Include permissions for history, rollback, cached values, streams and revocation. Prepare negative tests using unrelated organizations before introducing authentication or authorization.

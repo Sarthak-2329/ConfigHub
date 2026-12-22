@@ -1,0 +1,23 @@
+{
+  "name": "@confighub/sdk",
+  "version": "0.4.0",
+  "private": true,
+  "description": "ConfigHub authenticated, tenant-scoped Node.js client",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "files": [
+    "dist"
+  ],
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

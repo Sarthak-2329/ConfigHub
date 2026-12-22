@@ -1,3 +1,5 @@
+import { initialSecurity } from '../application/access.js';
+import { loadSecurity, saveSecurity } from './security.js';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
@@ -31,7 +33,7 @@ async function checkSchema(client: PoolClient) {
   const { rowCount } = await client.query(`
     SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE n.nspname <> current_schema() AND c.oid IN (
-      to_regclass('config_revision'),to_regclass('config_migration'),
+      to_regclass('config_identity'),to_regclass('config_binding'),to_regclass('config_grant'),to_regclass('config_credential'),to_regclass('config_scope'),to_regclass('config_audit'),to_regclass('config_organization'),to_regclass('config_scope_revision'),to_regclass('config_revision'),to_regclass('config_migration'),
       to_regclass('config_history'),to_regclass('config_head'),
       to_regclass('config_tenant'),to_regclass('config_definition'),to_regclass('config_override')
     )`);
@@ -100,7 +102,15 @@ async function initialize(client: PoolClient): Promise<number | null> {
   return legacy ? head.version : null;
 }
 
-const migrations = [{ version: 1, file: '001_relational.sql', apply: initialize }];
+async function initializeSecurity(client: PoolClient) {
+  const head = (await client.query<Revision>(current)).rows[0];
+  await saveSecurity(client, await loadSecurity(client), initialSecurity(head.snapshot));
+  return null;
+}
+const migrations = [
+  { version: 1, file: '001_relational.sql', apply: initialize },
+  { version: 2, file: '002_security.sql', apply: initializeSecurity },
+];
 type Applied = { version: number; name: string; checksum: string; imported_through: string | null };
 
 function source(file: string) {
@@ -131,7 +141,7 @@ async function checkHead(client: PoolClient) {
   return Number(rows[0].version);
 }
 
-async function verifyState(client: PoolClient, importedThrough: number | null) {
+async function verifyState(client: PoolClient, importedThrough: number | null, security = true) {
   const version = await checkHead(client);
   const live = (await client.query<Revision>(current)).rows[0];
   const archive = (await client.query<Revision>(revisionAt, [version])).rows[0];
@@ -139,6 +149,35 @@ async function verifyState(client: PoolClient, importedThrough: number | null) {
     throw new Error('Current state differs from history');
   validateRevision(live, version);
 
+  if (security) {
+    const state = await loadSecurity(client);
+    const bindings = new Map(state.bindings.map((b) => [b.tenantId, b]));
+    if (
+      bindings.size !== live.snapshot.tenants.length ||
+      live.snapshot.tenants.some((t) => {
+        const b = bindings.get(t.id);
+        const parent = t.parentId && bindings.get(t.parentId);
+        return (
+          !b ||
+          b.born > version ||
+          (parent ? !b.orgId || (parent.orgId && parent.orgId !== b.orgId) : !!b.orgId)
+        );
+      })
+    )
+      throw new Error('Invalid tenant ownership');
+    for (const g of state.grants) {
+      const admin = g.role === 'PLATFORM_ADMIN';
+      if (
+        admin
+          ? g.roots.length || g.versions.length
+          : !g.roots.length ||
+            !g.versions.length ||
+            g.roots.some((id) => !state.bindings.some((b) => b.id === id && b.orgId)) ||
+            g.versions.some((v, i) => v > version || (i > 0 && v <= g.versions[i - 1]))
+      )
+        throw new Error('Invalid scope');
+    }
+  }
   if (importedThrough !== null) {
     // Compare every original document including keys, scalar types and array order.
     const result = await client.query(
@@ -170,7 +209,7 @@ export function migrate(pool: Pool) {
       const { sql, checksum } = source(migration.file);
       await client.query(sql);
       const imported = await migration.apply(client);
-      await verifyState(client, imported);
+      await verifyState(client, imported, migration.version >= 2);
       await client.query(
         'INSERT INTO config_migration(version,name,checksum,imported_through) VALUES ($1,$2,$3,$4)',
         [migration.version, migration.file, checksum, imported],

@@ -1,17 +1,19 @@
 import type { Response } from 'express';
 import type { Store } from '../application/store.js';
+import type { Proof } from '../application/access.js';
+import { ConfigService } from '../application/config-service.js';
 
-// Events are invalidations. A reconnect always gets the current head, even with Last-Event-ID.
+type Client = { service: ConfigService; last: number; lease: ReturnType<typeof setTimeout> };
 export class VersionStream {
-  private readonly clients = new Map<Response, number>();
+  private readonly clients = new Map<Response, Client>();
   private pollTimer?: ReturnType<typeof setInterval>;
   private heartbeat?: ReturnType<typeof setInterval>;
   private polling = false;
+  private queued = false;
   private stopping = false;
   constructor(private readonly store: Store) {}
-
-  connect(res: Response) {
-    if (this.stopping) {
+  connect(res: Response, proof: Proof) {
+    if (this.stopping || res.destroyed || res.writableEnded) {
       res.end();
       return;
     }
@@ -21,69 +23,90 @@ export class VersionStream {
       Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
     });
-    this.clients.set(res, 0);
-    const cleanup = () => {
-      this.clients.delete(res);
-      if (!this.clients.size) {
-        clearInterval(this.pollTimer);
-        clearInterval(this.heartbeat);
-      }
+    const client: Client = {
+      service: new ConfigService(this.store, proof),
+      last: 0,
+      lease: setTimeout(() => this.drop(res), 5000),
     };
-    res.once('close', cleanup);
-    res.once('error', () => {
-      cleanup();
-      res.destroy();
-    });
+    this.clients.set(res, client);
+    res.once('close', () => this.remove(res));
+    res.once('error', () => this.drop(res));
     res.flushHeaders();
     if (this.clients.size === 1) {
       this.pollTimer = setInterval(() => void this.poll(), 2000);
       this.heartbeat = setInterval(() => {
-        for (const client of this.clients.keys()) this.write(client, ': heartbeat\n\n');
+        for (const res of this.clients.keys()) this.write(res, ': heartbeat\n\n');
       }, 15000);
     }
-    void this.refresh(res);
+    void this.refresh(res, client, () => this.store.latestVersion());
+  }
+  private remove(res: Response) {
+    clearTimeout(this.clients.get(res)?.lease);
+    this.clients.delete(res);
+    if (!this.clients.size) {
+      clearInterval(this.pollTimer);
+      clearInterval(this.heartbeat);
+    }
+  }
+  private drop(res: Response) {
+    this.remove(res);
+    res.end();
   }
   private write(res: Response, data: string) {
     if (!this.clients.has(res) || res.destroyed || res.writableEnded) return;
-    // Drop a slow connection instead of buffering an unbounded queue of obsolete hints.
     try {
-      if (!res.write(data)) res.destroy();
+      if (res.write(data)) return;
     } catch {
-      res.destroy();
+      /* broken socket */
+    }
+    this.remove(res);
+    res.destroy();
+  }
+  private async refresh(res: Response, client: Client, head: () => Promise<number>) {
+    const started = Date.now();
+    try {
+      const latest = await head();
+      const version = (await client.service.hint()) ?? latest;
+      if (!this.clients.has(res)) return;
+      const remaining = started + 5000 - Date.now();
+      if (remaining <= 0) return this.drop(res);
+      clearTimeout(client.lease);
+      client.lease = setTimeout(() => this.drop(res), remaining);
+      if (version <= client.last) return;
+      client.last = version;
+      this.write(
+        res,
+        'id: ' + version + '\ndata: ' + JSON.stringify({ latestVersion: version }) + '\n\n',
+      );
+    } catch {
+      this.drop(res);
     }
   }
   private async poll() {
-    if (this.polling) return;
+    if (this.polling) {
+      this.queued = true;
+      return;
+    }
     this.polling = true;
     try {
-      await this.refresh();
+      do {
+        this.queued = false;
+        let pending: Promise<number> | undefined;
+        const head = () => (pending ??= this.store.latestVersion());
+        await Promise.all(
+          [...this.clients].map(([res, client]) => this.refresh(res, client, head)),
+        );
+      } while (this.queued);
     } finally {
       this.polling = false;
     }
   }
-  private async refresh(initial?: Response) {
-    try {
-      const version = await this.store.latestVersion();
-      if (initial) this.send(initial, version);
-      else this.publish(version);
-    } catch {
-      if (initial) this.write(initial, ': storage unavailable\n\n');
-    }
-  }
-  private send(res: Response, version: number) {
-    const last = this.clients.get(res);
-    if (last === undefined || version <= last) return;
-    this.clients.set(res, version);
-    this.write(res, `id: ${version}\ndata: ${JSON.stringify({ latestVersion: version })}\n\n`);
-  }
-  publish(version: number) {
-    for (const client of this.clients.keys()) this.send(client, version);
+  // The publisher can be scoped. Its response version must never be forwarded to other clients.
+  publish(_version: number) {
+    void this.poll();
   }
   close() {
     this.stopping = true;
-    clearInterval(this.pollTimer);
-    clearInterval(this.heartbeat);
-    for (const client of this.clients.keys()) client.end();
-    this.clients.clear();
+    for (const res of this.clients.keys()) this.drop(res);
   }
 }

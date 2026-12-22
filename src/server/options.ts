@@ -1,7 +1,7 @@
 export function listenOptions(env: NodeJS.ProcessEnv) {
   const host = env.HOST || '127.0.0.1';
   if (host !== '127.0.0.1' && host !== 'localhost' && host !== '::1')
-    throw new Error('Use a loopback HOST for this unauthenticated preview');
+    throw new Error('Use a loopback HOST for this local preview');
   const port = Number(env.PORT || 4000);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error('PORT must be an integer between 1 and 65535');

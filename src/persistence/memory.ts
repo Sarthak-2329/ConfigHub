@@ -1,3 +1,11 @@
+import type { Work } from '../application/store.js';
+import {
+  allow,
+  evolve,
+  initialSecurity,
+  type Security,
+  type Audit,
+} from '../application/access.js';
 import { initialRevision, check, type Revision } from '../core/model.js';
 import {
   checkAppend,
@@ -7,7 +15,46 @@ import {
 } from '../application/store.js';
 
 export class MemoryStore implements Store {
-  private readonly revisions: Revision[] = [initialRevision()];
+  private readonly revisions: Revision[];
+  private security: Security;
+  private events: Audit[] = [];
+  private tail = Promise.resolve();
+  constructor(seed = initialRevision()) {
+    this.revisions = [structuredClone(seed)];
+    this.security = initialSecurity(seed.snapshot);
+  }
+  private serialize<T>(fn: () => Promise<T>) {
+    const result = this.tail.then(fn);
+    this.tail = result.then(
+      () => {},
+      () => {},
+    );
+    return result;
+  }
+  access<T>(work: Work<T>, write = false) {
+    return this.serialize(async () => {
+      const security = structuredClone(this.security);
+      const result = await work({
+        security,
+        tenants: () => this.tenants(),
+        definitions: () => this.definitions(),
+        overrides: (id) => this.overrides(id),
+        forTenant: (id) => this.forTenant(id),
+        current: () => this.current(),
+        generatedAt: async (v) => this.revisions[v - 1].timestamp,
+        at: (v) => this.at(v),
+        list: () => this.list(),
+        audit: async () => structuredClone(this.events.slice(-200).reverse()),
+      });
+      if (write) this.install(security);
+      return result;
+    });
+  }
+  private install(security: Security) {
+    this.events.push(...security.events);
+    security.events = [];
+    this.security = security;
+  }
   async init() {}
   async latestVersion() {
     return this.revisions.at(-1)!.version;
@@ -42,21 +89,25 @@ export class MemoryStore implements Store {
   async at(version: number) {
     return structuredClone(this.revisions[version - 1]);
   }
-  async commit(proposal: Revision | BuildRevision, expected: number) {
-    const revision =
-      typeof proposal === 'function'
-        ? await this.prepare(proposal, expected)
-        : structuredClone(proposal);
-    // No await between comparison and append.
-    checkExpected(this.revisions.at(-1)!.version, expected);
-    checkAppend(revision, expected);
-    this.revisions.push(structuredClone(revision));
-    return revision;
-  }
-  private async prepare(build: BuildRevision, expected: number) {
-    const base = await this.current();
-    checkExpected(base.version, expected);
-    return build(base.snapshot, (version) => this.at(version));
+  commit(proposal: Revision | BuildRevision, expected?: number) {
+    const candidate = typeof proposal === 'function' ? proposal : structuredClone(proposal);
+    return this.serialize(async () => {
+      const base = (await this.current()).snapshot;
+      if (expected !== undefined) checkExpected(base.version, expected);
+      const security = structuredClone(this.security);
+      const revision =
+        typeof candidate === 'function'
+          ? await candidate(base, (v) => this.at(v), security)
+          : candidate;
+      checkAppend(revision, base.version);
+      if (typeof candidate !== 'function') {
+        allow(!security.users.length);
+        evolve(security, base, revision.snapshot);
+      }
+      this.revisions.push(structuredClone(revision));
+      this.install(security);
+      return revision;
+    });
   }
   async close() {}
 }

@@ -1,0 +1,14 @@
+{
+  "name": "confighub-booking-example",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "dependencies": {
+    "@confighub/sdk": "file:../../src/client/confighub-sdk-0.4.0.tgz"
+  }
+}

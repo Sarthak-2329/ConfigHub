@@ -1,3 +1,4 @@
+import { session, proof } from './session';
 import { expect, it } from 'vitest';
 import { database, url } from './database';
 import { initialRevision, seed, type Revision } from '../src/core/model';
@@ -36,7 +37,8 @@ async function exercise(first: Store, second: Store) {
   expect(current.snapshot).toEqual(candidate().snapshot);
   Object.assign(current.snapshot.tenants[0], { name: 'mutated read' });
   expect(await second.at(2)).toEqual({ ...candidate(), timestamp: current.timestamp });
-  const service = new ConfigService(second);
+  await session(second);
+  const service = new ConfigService(second, proof);
   await service.publish({
     expectedVersion: 2,
     reason: 'publish',

@@ -58,7 +58,7 @@ erDiagram
     }
 ```
 
-The diagram groups each pair of foreign-key columns on the tenant and head into a single reference to `(id, depth)`. The migration ledger has its own sequence. Schema version 1 can manage configuration version 53. The optional retained Phase 1 source, `config_revision(version bigint PRIMARY KEY, revision jsonb NOT NULL)`, has no role in normal requests.
+The diagram groups each pair of foreign-key columns on the tenant and head into a single reference to `(id, depth)`. The migration ledger has its own sequence. Schema version 2 can manage configuration version 53. The optional retained Phase 1 source, `config_revision(version bigint PRIMARY KEY, revision jsonb NOT NULL)`, has no role in normal requests.
 
 ## What the database enforces
 
@@ -87,28 +87,56 @@ JSONB holds individual typed scalars in live tables. It distinguishes `false`, `
 
 The [domain](../src/core/model.ts) validates the whole graph, scalar values and all references before publication and during import. The API also checks request fields, ordered batch limits, text encoding, UTF-16 lengths, whitespace, reason and expected version. SQL character counts and space trimming have different semantics. SQL checks the shape of archived data, while the application validates its contents. Arbitrary SQL can still change a tenant name without appending a revision. Restrict direct access and use `db:verify` to detect divergence. These triggers do not make the database tamper-proof against its owner.
 
+## Security tables added by migration 002
+
+```mermaid
+erDiagram
+  config_identity ||--o{ config_credential : authenticates
+  config_identity ||--o{ config_grant : receives
+  config_identity ||--o{ config_audit : performs
+  config_organization |o--o{ config_binding : owns
+  config_grant ||--o{ config_scope : covers
+  config_binding ||--o{ config_scope : identifies
+  config_grant ||--o{ config_scope_revision : numbers
+  config_history ||--o{ config_scope_revision : maps
+  config_history ||--o{ config_binding : introduces
+  config_history |o--o| config_audit : records
+```
+
+| Table | Keys and persistence rules |
+| --- | --- |
+| `config_identity` | UUID principal, display name and disabled flag. A unique normalized login and scrypt hash exist together for human users. Both are null for SDK identities. |
+| `config_credential` | Session or SDK kind, principal FK, unique token digest, label, creation, expiry and revocation. Expiry must follow creation. Partial user index for active credentials. |
+| `config_organization` | UUID and independent display name. The platform root has no organization. |
+| `config_binding` | Tenant ID, optional organization FK, birth revision and retirement flag. Partial unique indexes enforce one live binding per tenant ID and at most one active platform binding. The tenant ID has no FK to the disposable live tree because bindings survive deletion. |
+| `config_grant`, `config_scope` | A constrained role and one active assignment per identity. The join table uniquely pairs each grant and binding. Grants are retired on replacement. A scoped human grant may cover multiple roots. SDK issuance binds one exact tenant. |
+| `config_scope_revision` | Append-only mapping keyed by grant and local ordinal. Each global revision can appear once per grant. No additional historical JSONB copies. |
+| `config_audit` | Identity event number, principal FK, role, display, action, resource, time and optional revision FK with reason. A unique revision associates at most one event per publication. After provisioning, a deferred history trigger requires a matching publication or rollback event at commit. Mutation triggers block audit updates, deletions and truncation. |
+
+The [SQL](../migrations/002_security.sql) enforces keys, row constraints and append protections. The service decides valid role/scope combinations, live ownership across generations and which projections changed. The independent verifier checks the live binding graph and active grant mappings in addition to the old history checks. These are application-level permissions. A database owner remains trusted.
+
 ## Publication and concurrency
 
 The [service](../src/application/config-service.ts) checks the request envelope before opening a transaction. It supplies a function that builds the next revision. The [PostgreSQL adapter](../src/persistence/postgres.ts) owns one checked-out connection through the following sequence.
 
 1. Begin at `READ COMMITTED`. Lock the singleton with `SELECT version FROM config_head WHERE singleton FOR UPDATE`.
-2. Compare the locked version with `expectedVersion`. A stale editor receives HTTP 409. Read the live base in a **separate statement**. A locking statement can wait for a newer row while other parts of that same statement still see an earlier snapshot. The next statement takes a fresh snapshot after the wait.
+2. Read security state and the live base after taking the lock. Recheck the credential, grant and local or global `expectedVersion`. A stale editor receives HTTP 409. Read the live base in a **separate statement**. A locking statement can wait for a newer row while other parts of that same statement still see an earlier snapshot. The next statement takes a fresh snapshot after the wait.
 3. Run the callback on that base. Apply 1–100 operations in order to a private copy, or read the earlier restore target on this connection. Revalidate the candidate graph and the parent, snapshot and successor version numbers.
 4. [Write live rows](../src/persistence/state.ts) with parameterized bulk statements. Append newly created tenants and definitions. Delete removed assignments. Preserve unchanged assignments that already occur in the required order and upsert the remaining suffix above the maximum ordinal. Gaps are intentional.
-5. Insert one history row. Advance the head with a predicate on the previous version, check that exactly one row changed and commit. Deferred constraints must also succeed. On error the transaction helper attempts a rollback and discards the connection if rollback fails.
+5. Insert one history row. Persist ownership changes, affected grant mappings and a corresponding audit record. Advance the head with a predicate on the previous version, check that exactly one row changed and commit. Deferred constraints must also succeed. On error the transaction helper attempts a rollback and discards the connection if rollback fails.
 6. Only after the commit resolves does the HTTP controller publish the SSE version hint and return 201. Other processes poll the committed head while subscribers exist. A crash after commit may lose a hint or response. Check the head and history before retrying an uncertain write.
 
-**Two editors at v7.** A gets the lock and builds v8. B waits on the same database row even if it uses a different server and connection pool. If A commits, B checks v8, rejects its expected v7 and makes no changes. If A aborts, B can still publish against v7. Version uniqueness and the predecessor foreign key provide additional checks. Writers must all follow this protocol. Unrelated branches can conflict because definitions and inherited values are shared.
+**Two administrators at global v7.** A gets the lock and builds v8. B waits on the same database row even if it uses a different server and connection pool. If A commits, B checks v8, rejects its expected v7 and makes no changes. If A aborts, B can still publish against v7. Version uniqueness and the predecessor foreign key provide additional checks. Writers must all follow this protocol. Scoped editors compare a grant-local version. A completely unrelated change can delay an editor but leaves that comparison unchanged. Account, grant and credential mutations acquire this same head lock.
 
 Locking the head ties ordinary coordination to a real workspace row. A transaction advisory lock worked in Phase 1 but depended on every writer knowing the same numeric key. Initialization still uses that key because the row may not exist. The row lock gives a total order to cooperating writes at read committed. Serializable isolation would add retry cases. Costs include work proportional to workspace size under the lock and a single writer at a time.
 
 ## Reads and isolation
 
-Every public store read in [queries.ts](../src/persistence/queries.ts) runs as one statement. Under PostgreSQL multiversion concurrency control, its subqueries see the same committed snapshot. A reader during a restore can see the whole previous version. A reader starting after commit sees the new one. Separate HTTP requests can straddle a commit. Compare their versions or use one full snapshot.
+Every configuration query in [queries.ts](../src/persistence/queries.ts) runs as one statement. Under PostgreSQL multiversion concurrency control, its subqueries see the same committed snapshot. A reader during a restore can see the whole previous version. A reader starting after commit sees the new one. Separate HTTP requests can straddle a commit. Compare their versions or use one full snapshot.
 
 | Read | Access path |
 | --- | --- |
-| Health and SSE | Read one `config_head` row. |
+| Health and SSE | Read one `config_head` row. HTTP health omits the version. Streams additionally recheck each grant and credential. |
 | Current snapshot | Combine head metadata with three independent ordered aggregates over the live tables. This avoids multiplying rows by joining collections. The archived JSONB column is omitted. |
 | Tenants or definitions | Read one ordered collection and the head version. |
 | Local overrides | Check tenant existence and filter by tenant ID. A known tenant can have zero assignments. |
@@ -116,7 +144,7 @@ Every public store read in [queries.ts](../src/persistence/queries.ts) runs as o
 | History list | Select audit columns in descending version order. No JSONB subtraction or transfer of archived snapshots. |
 | One historical revision | Look up the version by primary key, including its stored snapshot. |
 
-Several ordinary read-committed statements inside one transaction could each see different versions. A read-only repeatable-read transaction gives a consistent multi-statement view at the cost of extra exchanges and holding the connection. Verification uses that approach. The console reads metadata then fetches the exact immutable revision it selected. The SDK reads a complete current snapshot.
+Several ordinary read-committed statements inside one transaction could each see different versions. A read-only repeatable-read transaction gives a consistent multi-statement view at the cost of extra exchanges and holding the connection. Verification and authorization-sensitive service reads use that approach. The console reads metadata then fetches the exact immutable revision it selected. An SDK fetch reads the effective values for its exact assigned tenant.
 
 ## History and rollback
 
@@ -148,7 +176,7 @@ All indexes here are B-trees. Each additional index costs disk space and mainten
 
 ## Migration and recovery
 
-**Stop all old instances and take a verified backup before starting Phase 2 against existing data.** The server applies pending migrations before listening. Use a dedicated, trusted UTF-8 database or schema with permission to create schema objects, read the source and install its write guard. Keep the API and database on loopback in this unauthenticated preview.
+**Stop all old instances and take a verified backup before starting new code against existing data.** The server applies pending migrations before listening. Use a dedicated, trusted UTF-8 database or schema with permission to create schema objects, read the source and install its write guard. Keep the API and database on loopback in this local preview.
 
 ### Preflight and execution
 
@@ -165,6 +193,12 @@ The [migration runner](../src/persistence/migrations.ts) begins a read-committed
 - **Fresh schema.** Migration 001 creates the live and history tables, writes the seed as v1 and creates the head.
 - **Phase 1 source present.** A `SHARE ROW EXCLUSIVE` table lock blocks concurrent source writes. The importer reads ascending keyset pages of 50, checks contiguous versions starting at 1, embedded versions, predecessors, metadata, canonical UTC millisecond timestamps and domain validity, then inserts each page into history. An empty source is an error. Only the latest snapshot populates live state. The original rows remain in place with a trigger blocking subsequent writes, deletes and truncation.
 - **Verification.** Check the maximum version against the head, reconstruct the current revision and compare it to the archive. Revalidate the graph. For upgrades a full join compares every retained legacy JSONB document to its reconstructed equivalent through the import boundary. This catches missing rows, array reordering and numeric precision loss during JavaScript conversion. Only then record the ledger entry and commit. The migration command also performs a separate read-only verification after commit.
+
+### Upgrading a Phase 2 installation
+
+Migration 002 runs under the same initialization lock. It creates a platform binding for the root and one new organization per current direct child, plus bindings for descendants. It preserves all earlier revisions without attributing them to verified users. No account, password, session or grant is created. Run the [local bootstrap](../README.md#first-postgresql-administrator) once after verification. Review the existing tree and shared catalog before delegating any access. Old global archives remain admin-only. Each new assignment starts with a projection of its current baseline.
+
+Keep all older servers stopped throughout cutover. A running Phase 2 process has no authorization checks. Neither the migration lock nor the new deferred audit check can protect a read through that process. Application rollback restores configuration only. It never restores users, grants or credentials. Restoring a database backup can resurrect old credential state, so isolate a restored database and revoke or rotate affected credentials before reuse.
 
 ### Failure handling
 

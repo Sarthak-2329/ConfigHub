@@ -1,3 +1,4 @@
+import { session } from './session';
 import { randomUUID } from 'node:crypto';
 import { describe, expect } from 'vitest';
 import { applyChanges, initialRevision, seed, type Revision } from '../src/core/model';
@@ -14,10 +15,14 @@ describe.skipIf(!url)('PostgreSQL migrations', () => {
     await Promise.all([first.init(), second.init(), first.init()]);
     expect((await first.current()).snapshot).toEqual(seed);
     expect(await first.verify()).toEqual({ version: 1, importedThrough: null });
+    await session(first);
     const next = await service.publish(batch);
     await Promise.all([second.init(), first.init()]);
     expect(await second.current()).toEqual(next);
-    expect((await db.query('SELECT version FROM config_migration')).rows).toEqual([{ version: 1 }]);
+    expect((await db.query('SELECT version FROM config_migration ORDER BY version')).rows).toEqual([
+      { version: 1 },
+      { version: 2 },
+    ]);
     expect((await first.list()).map((r) => r.version)).toEqual([2, 1]);
   });
 
@@ -62,6 +67,7 @@ describe.skipIf(!url)('PostgreSQL migrations', () => {
         ),
       ).toEqual(revisions);
       await expect(db.query(legacyInsert, [53, initial])).rejects.toMatchObject({ code: '23514' });
+      await session(first);
       const restored = await service.publish({ expectedVersion: 52, reason: 'restore' }, 2);
       expect(restored.snapshot).toEqual({ ...revisions[1].snapshot, version: 53 });
       await first.init();

@@ -1,3 +1,4 @@
+import { session, proof, headers } from './session';
 import { it, expect, vi } from 'vitest';
 import { createApp } from '../src/server/app';
 import { VersionStream } from '../src/server/stream';
@@ -9,6 +10,7 @@ import { subscribe } from './stream-client';
 
 it('streams the initial head, successful commits and rollback, then catches up on reconnect', async () => {
   const store = new MemoryStore();
+  await session(store);
   const stream = new VersionStream(store);
   const http = createApp(store, stream).listen(0, '127.0.0.1');
   await once(http, 'listening');
@@ -17,7 +19,7 @@ it('streams the initial head, successful commits and rollback, then catches up o
     (
       await fetch(base + '/api/' + path, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
     ).status;
@@ -56,13 +58,14 @@ function response() {
 it('shares one fallback poll and cleans up disconnected and shutting down streams', async () => {
   vi.useFakeTimers();
   const store = new MemoryStore();
+  await session(store);
   const latest = vi.spyOn(store, 'latestVersion');
   const stream = new VersionStream(store);
   const a = response(),
     b = response();
   try {
-    stream.connect(a as unknown as ExpressResponse);
-    stream.connect(b as unknown as ExpressResponse);
+    stream.connect(a as unknown as ExpressResponse, proof);
+    stream.connect(b as unknown as ExpressResponse, proof);
     await vi.advanceTimersByTimeAsync(0);
     expect(latest).toHaveBeenCalledTimes(2);
     latest.mockResolvedValue(3);
@@ -70,8 +73,12 @@ it('shares one fallback poll and cleans up disconnected and shutting down stream
     expect(latest).toHaveBeenCalledTimes(3);
     expect(a.write).toHaveBeenLastCalledWith(expect.stringContaining('id: 3'));
     a.emit('close');
+    latest.mockResolvedValue(4);
     stream.publish(4);
+    await vi.advanceTimersByTimeAsync(0);
+    latest.mockResolvedValue(2);
     stream.publish(2);
+    await vi.advanceTimersByTimeAsync(0);
     expect(a.write).toHaveBeenCalledTimes(2);
     expect(b.write).toHaveBeenCalledTimes(3);
     await vi.advanceTimersByTimeAsync(13000);
@@ -88,11 +95,12 @@ it('shares one fallback poll and cleans up disconnected and shutting down stream
 it('does not write after disconnect during a failed storage read', async () => {
   vi.useFakeTimers();
   const store = new MemoryStore();
+  await session(store);
   vi.spyOn(store, 'latestVersion').mockRejectedValue(new Error('offline'));
   const stream = new VersionStream(store);
   const client = response();
   try {
-    stream.connect(client as unknown as ExpressResponse);
+    stream.connect(client as unknown as ExpressResponse, proof);
     client.emit('close');
     await vi.advanceTimersByTimeAsync(16000);
     expect(client.write).not.toHaveBeenCalled();
@@ -105,14 +113,57 @@ it('does not write after disconnect during a failed storage read', async () => {
 
 it('closes a backpressured socket and releases both timers', async () => {
   vi.useFakeTimers();
-  const stream = new VersionStream(new MemoryStore());
+  const store = new MemoryStore();
+  await session(store);
+  const stream = new VersionStream(store);
   const slow = response();
   slow.write.mockReturnValue(false);
   slow.destroy.mockImplementation(() => slow.emit('close'));
   try {
-    stream.connect(slow as unknown as ExpressResponse);
+    stream.connect(slow as unknown as ExpressResponse, proof);
     await vi.advanceTimersByTimeAsync(0);
     expect(slow.destroy).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    stream.close();
+    vi.useRealTimers();
+  }
+});
+
+it('closes expired subscriptions on the next revalidation tick', async () => {
+  vi.useFakeTimers();
+  const store = new MemoryStore();
+  await session(store);
+  const stream = new VersionStream(store);
+  const client = response();
+  try {
+    await store.access(async ({ security }) => {
+      security.credentials[0].expires = new Date(Date.now() + 1000).toISOString();
+    }, true);
+    stream.connect(client as unknown as ExpressResponse, proof);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(client.write).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(client.end).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    stream.close();
+    vi.useRealTimers();
+  }
+});
+it('ends a stream at five seconds even when the next database check stalls', async () => {
+  vi.useFakeTimers();
+  const store = new MemoryStore();
+  await session(store);
+  const stream = new VersionStream(store);
+  const client = response();
+  try {
+    stream.connect(client as unknown as ExpressResponse, proof);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(client.write).toHaveBeenCalledOnce();
+    vi.spyOn(store, 'latestVersion').mockImplementation(() => new Promise<number>(() => {}));
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(client.end).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
   } finally {
     stream.close();

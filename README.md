@@ -2,7 +2,7 @@
 
 ConfigHub is a local configuration management platform for tenant hierarchies. Define a typed setting once, override it on a branch, and see which value each tenant inherits. Every accepted batch produces one numbered revision that can be inspected or restored.
 
-**Development only.** The API and console have no authentication or tenant access controls. Anyone who can reach them can read and change the entire workspace, including history. Keep them on loopback and use fictional data only. These restrictions apply to both storage modes.
+**Local developer preview.** Browser users sign in with a server-side session. Machine clients use separate scoped credentials. Keep both the API and PostgreSQL on loopback. Use synthetic, non-sensitive settings only. ConfigHub does not provide secrets management.
 
 ## Run the demo
 
@@ -15,13 +15,22 @@ npm run demo
 
 Open [the console](http://127.0.0.1:5173/) and check [API health](http://127.0.0.1:4000/api/health). No database or environment file is required. Demo mode ignores `DATABASE_URL` and resets to version 1 when the API restarts. Stop with Ctrl+C.
 
-### A five-minute walkthrough
+### Demo walkthrough
 
-1. Open two tabs. Bangalore has a local `booking.cutoffMinutes` of 30. Mumbai inherits 45 from Northstar. Global uses the definition default of 60.
-2. Open the Bangalore cutoff editor in one tab. In the other, change the Northstar cutoff to 55 and enter a reason. The first draft becomes stale. Close it and compare Mumbai (55) with Bangalore (30).
-3. In Bangalore choose **Remove override and inherit**. The cutoff becomes 55. An explicit zero would stay zero.
-4. Open **History** and restore v1. In this sequence the restore creates v4. The two intermediate revisions remain available.
-5. Open **Live clients**, disconnect the simulated Mumbai client, publish a change in the other tab and reconnect. The cards simulate local caches. The console itself receives real server-sent events.
+The in-memory server creates the following synthetic users with the shared password `ConfigHub-demo!`. PostgreSQL has **no default accounts**.
+
+| Username | Access |
+| --- | --- |
+| `admin` | Platform administrator for the whole tree, access management, audit and rollback |
+| `editor` | Editor for Northstar, including Development (`blr`) and Production (`mum`) |
+| `viewer` | Read-only access to Northstar |
+| `horizon` | Editor for Horizon and its Development and Production tenants |
+
+1. Sign in as `editor` and select Northstar. Edit `booking.cutoffMinutes` from 45 to 51, give a reason and publish. Production inherits 51. Development keeps its local 30.
+2. Sign out. As `viewer`, check Production and open History. You can inspect scoped versions without access to editing or global rollback.
+3. As `horizon`, check that Production still uses 60 and the local version remains 1. To see live updates, use independent browser profiles for different accounts. Tabs in one profile share a cookie.
+4. As `admin`, inspect **Access** for users, grants, credentials and audit records. Adding a tenant directly under Global creates an organization. Use only fictional data and disposable credentials.
+5. Try **Live clients** to compare simulated caches. The console itself uses authenticated server-sent events. A structural rollback may revoke affected assignments. See the [security policy](docs/SECURITY-DESIGN.md).
 
 ## Commands
 
@@ -31,11 +40,16 @@ Open [the console](http://127.0.0.1:5173/) and check [API health](http://127.0.0
 | `npm run dev` | Start Vite and watch the API source, using PostgreSQL if configured |
 | `npm run server` | Run only the API from TypeScript |
 | `npm run db:migrate` | Initialize or upgrade the selected database and verify the result |
+| `npm run admin:bootstrap` | Create the first PostgreSQL administrator explicitly, once, on loopback |
 | `npm run db:verify` | Check the ledger, current state, head snapshot and retained legacy revisions without writes |
 | `npm run db:explain` | Run representative query plans against a disposable test database |
 | `npm run typecheck` | Check server, SDK, frontend, tests and tool configuration with strict TypeScript |
 | `npm test` | Run Vitest and Supertest. The database cases require `TEST_DATABASE_URL` |
-| `npm run build` | Type-check, compile the Node server and produce the optimized React build |
+| `npm run build` | Type-check, build the SDK, compile the Node server and produce the optimized React build |
+| `npm run build:sdk` | Emit the standalone Node library and declarations to `src/client/dist` |
+| `npm run sdk:pack-test` | Pack locally, install offline in the booking example and type-check the installed consumer |
+| `npm run sdk:demo` | Run the package check and an authenticated live booking, outage and revocation walkthrough |
+| `npm run sdk:measure` | Measure authenticated HTTP body sizes, request counts and local timings on synthetic data |
 | `npm start` | Serve the compiled API and UI together at [port 4000](http://127.0.0.1:4000/) by default |
 
 For a local production-build smoke test, run `npm run build` then `npm start`. The server runs emitted JavaScript and serves only `dist/web` as static content. Leave `NODE_ENV` unset for a database-free smoke test.
@@ -52,13 +66,13 @@ Copy [.env.example](.env.example) to `.env` in the project root if needed. Power
 | `POSTGRES_PORT` | `5432` | Compose host port. Use the same port in local database URLs |
 | `POSTGRES_PASSWORD` | unset | Required to initialize the Compose development database |
 | `TEST_DATABASE_URL` | unset | Optional disposable database for integration tests. Set in the test process environment |
-| `NODE_ENV` | unset | `production` rejects in-memory storage. The preview still lacks authentication with PostgreSQL |
+| `NODE_ENV` | unset | `production` rejects in-memory storage. Browser login in production mode requires HTTPS and Secure cookies |
 
 For local persistence, choose a unique development password. In `.env`, set `POSTGRES_PASSWORD` and use the same password, URL-encoded, in `DATABASE_URL=postgresql://confighub:URL_ENCODED_PASSWORD@127.0.0.1:5432/confighub`. If another local PostgreSQL server already occupies port 5432, set `POSTGRES_PORT=15432` and change the port in `DATABASE_URL` to 15432. Never put credentials in the frontend or commit the file.
 
 ### Fresh database or upgrade
 
-**Before upgrading, stop all old servers and back up the database.** ConfigHub automatically applies pending migrations when it starts with PostgreSQL. The upgrade keeps `config_revision` for verification and makes it read-only. A previous server cannot keep writing alongside Phase 2. Read the [migration and recovery procedure](docs/DATABASE-DESIGN.md#migration-and-recovery) first.
+**Before upgrading, stop all old servers and back up the database.** ConfigHub automatically applies pending migrations when it starts with PostgreSQL. The upgrade keeps `config_revision` for verification and makes it read-only. Migration 002 adds security tables, preserves previous revisions and starts with no grants. Review existing global definitions and root branches before granting access. Read the [migration and recovery procedure](docs/DATABASE-DESIGN.md#migration-and-recovery) first.
 
 For a new local PostgreSQL 16 instance, use the Compose command below. Skip the first command if using an existing database. Run all commands from the repository root.
 
@@ -66,12 +80,39 @@ For a new local PostgreSQL 16 instance, use the Compose command below. Skip the 
 docker compose up -d --wait postgres
 npm run db:migrate
 npm run db:verify
-npm run dev
 ```
 
 The migration commands require `DATABASE_URL`. Fresh initialization creates the relational tables and v1. On upgrade the commands report the active version and the last imported legacy version. A second run checks the migration ledger and leaves committed data intact. If validation fails, keep the original database and inspect the failure before retrying.
 
 Compose binds to loopback and uses a named volume. Stop with `docker compose down` to retain it. For a compiled installation, ship the repository's `migrations/` directory alongside `dist/` and the runtime dependencies. The compiled commands are `node dist/persistence/cli.js migrate` and `node dist/persistence/cli.js verify`.
+
+### First PostgreSQL administrator
+
+After migration, choose a new login and a unique password of 12–256 characters. Use a local `DATABASE_URL` with no query parameters. Pass `CONFIGHUB_ADMIN` and `CONFIGHUB_ADMIN_PASSWORD` only to the one-time command. Never commit them. For example, in PowerShell 7 use the following.
+
+```powershell
+$env:CONFIGHUB_ADMIN = 'operator'
+$env:CONFIGHUB_ADMIN_PASSWORD = Read-Host 'Initial password' -MaskInput
+try { npm run admin:bootstrap } finally {
+  Remove-Item Env:CONFIGHUB_ADMIN_PASSWORD
+  Remove-Item Env:CONFIGHUB_ADMIN
+}
+npm run dev
+```
+
+In Bash use a subshell so the variables do not persist in the parent shell.
+
+```bash
+(
+  export CONFIGHUB_ADMIN=operator
+  read -rs -p 'Initial password ' CONFIGHUB_ADMIN_PASSWORD
+  export CONFIGHUB_ADMIN_PASSWORD
+  npm run admin:bootstrap
+)
+npm run dev
+```
+
+The compiled equivalent is `node dist/persistence/cli.js bootstrap`. Bootstrap refuses to run once an identity exists. For subsequent launches use `npm run dev`. A newly provisioned user can sign in but has no configuration rights until assigned a grant. Replacing a grant revokes existing sessions. A disabled account loses its grant. The browser development proxy preserves the incoming host for origin checks.
 
 ### Integration tests and query plans
 
@@ -91,28 +132,33 @@ npm run db:explain
 
 ## HTTP contract
 
+See the [complete access matrix](docs/SECURITY-DESIGN.md#access-matrix). Only health and login are public. For browser login POST JSON containing `login` and `password` to `/api/login` with `X-ConfigHub: 1`. Send the returned HttpOnly cookie on subsequent requests. Read `csrf` from `/api/me` and supply `X-CSRF-Token` on every authenticated POST, including `/api/logout` with `{}`. Browser clients must use the same origin. Machine credentials use `Authorization: Bearer <token>` without a cookie.
+
 | Method | Path | Successful result |
 | --- | --- | --- |
-| GET | `/api/health` | Store status and latest version |
-| GET | `/api/snapshot` | Current snapshot of all tenants, definitions and overrides |
+| GET | `/api/health` | Status and demo flag, no version |
+| GET | `/api/snapshot` | Full admin snapshot or scoped forest with resolved settings |
 | GET | `/api/tenants` | Current version and ordered tenants |
 | GET | `/api/definitions` | Current version and ordered setting definitions |
 | GET | `/api/tenants/:id/overrides` | Current version and explicit assignments at this tenant only |
 | GET | `/api/tenants/:id/effective` | Version and settings with source and inheritance flags |
-| GET | `/api/revisions` | Revision metadata, newest first |
-| GET | `/api/revisions/:version` | One revision including its snapshot |
+| GET | `/api/revisions` | Admin metadata or local versions, newest first |
+| GET | `/api/revisions/:version` | One authorized view of a revision |
 | POST | `/api/changes` | 201 and the newly committed revision |
 | POST | `/api/rollback/:version` | 201 and a new revision containing the selected earlier state |
-| GET | `/api/stream` | SSE version hints, starting with the current head |
+| GET | `/api/sdk/v1/tenants/:id/snapshot` | SDK credential only. 200 with typed effective settings and ETag or 304 after authorization |
+| GET | `/api/stream` | SSE hints for the caller’s view |
 
 Each list response contains `version` and one array named `tenants`, `definitions` or `overrides`. A tenant with no local overrides returns an empty array. An unknown tenant returns 404. A single response reflects one committed version. For related reads across endpoints, check the versions or use one `/api/snapshot` response.
 
-Send JSON with `Content-Type: application/json`. For example, on a fresh workspace, POST this batch to `/api/changes`.
+Administrators see the global numeric version. Scoped users and legacy machine clients see grant-local numbers. The v1 SDK reads an opaque string. A write must use the version observed by that caller. Only administrators can publish structural changes or roll back. Authentication failures return 401, access failures 403 and login throttling 429.
+
+Send JSON with `Content-Type: application/json`. For example, as a platform administrator on a fresh workspace, POST this batch to `/api/changes`.
 
 ```json
 {
   "expectedVersion": 1,
-  "reason": "Align Bangalore with the new Northstar cutoff",
+  "reason": "Align the child with the new Northstar cutoff",
   "changes": [
     { "kind": "set", "tenantId": "northstar", "key": "booking.cutoffMinutes", "value": 55 },
     { "kind": "unset", "tenantId": "blr", "key": "booking.cutoffMinutes" }
@@ -126,31 +172,50 @@ To undo that batch, POST `{"expectedVersion":2,"reason":"Restore original cutoff
 - The other change kinds are `{"kind":"tenant","tenant":{"id":"pune","name":"Pune","parentId":"northstar"}}` and `{"kind":"definition","definition":{"key":"limit","type":"number","description":"Quota","defaultValue":5,"min":0,"max":10}}`.
 - IDs and keys are case-sensitive, 1–96 ASCII characters, beginning with a letter or digit. Remaining characters may also include `_`, `.` and `-`. Tenant names are nonblank and at most 100 characters. Descriptions are required strings of at most 500 characters.
 - Types are `boolean`, `string` and `number`. Strings can be empty and have a 4,000-character limit. Numbers must be finite and meet optional inclusive bounds. Text limits count UTF-16 code units. NUL and lone surrogates are rejected.
-- Versions are positive safe integers. URL versions use decimal digits without leading zeros. The request must name the version originally reviewed.
+- Publication and history versions are positive safe integers. URL versions use decimal digits without leading zeros. The request must name the version originally reviewed.
 - Errors have the form `{"message":"…"}`. Expect 400 for invalid input, 404 for missing resources, 409 for duplicate identifiers or version conflicts, 413 for oversized bodies, 415 for unsupported media or encoding, and 500 for unexpected failures. On a conflict, reload and review before retrying.
 
-## Source SDK
+## Node SDK
+
+Run `npm run sdk:demo` from the repository root after `npm ci`. It packs the private ESM library, installs the tarball into [a separate booking app](examples/booking/index.mjs) and launches an isolated loopback server. It creates a temporary administrator, signs in and issues an exact-tenant credential. The same consumer process accepts a booking 50 minutes ahead, rejects it when a parent raises the cutoff, blocks during an outage, recovers on restart and blocks after revocation. It uses synthetic data, requires no database and prints no credentials.
+
+To connect the example to your own running preview, run `npm run sdk:pack-test`. Sign in as an administrator, open **Access**, select `mum` and issue a disposable credential. Set `CONFIGHUB_API_KEY` in the example process environment only. Optional variables are `CONFIGHUB_URL` (default `http://127.0.0.1:4000`) and `CONFIGHUB_TENANT` (default `mum`). Run `npm --prefix examples/booking start`. Edit Northstar's cutoff and then revoke the credential under **Access**. Stop with Ctrl+C. Keep credentials out of browser bundles, logs and URLs.
+
+To use the library in a separate Node 22.12+ ESM project, install the archive with `npm install /path/to/confighub-sdk-0.4.0.tgz`. The package check writes the archive under `src/client/`.
 
 ```ts
-import { ConfigClient } from './src/client/config-client';
+import { ConfigHubClient } from '@confighub/sdk';
 
-const client = new ConfigClient('http://127.0.0.1:4000', 'mum');
+const apiKey = process.env.CONFIGHUB_API_KEY;
+if (!apiKey) throw new Error('Missing SDK credential');
+const client = new ConfigHubClient({
+  baseUrl: 'http://127.0.0.1:4000', tenantId: 'mum', apiKey,
+  onError: error => console.error(error.code)
+});
 try {
-  await client.sync();
+  await client.initialize();
   const view = client.view();
-  console.log(view.version, view.get('booking.enabled'), view.get('booking.cutoffMinutes'));
+  const enabled = view.get('booking.enabled', 'boolean');
+  const cutoff = view.get('booking.cutoffMinutes', 'number');
+  console.log(enabled && 50 >= cutoff);
 } finally {
-  client.close();
+  await client.close();
 }
 ```
 
-For a long-running process, `startPolling(3000)` syncs immediately and schedules refreshes. Capture one view per unit of work. An older view keeps its original values. Call `close()` during shutdown. See [architecture](docs/ARCHITECTURE.md) for failure and reconnect behavior.
+Keep one client open per scope in a service. Capture a view per operation. Use `onUpdate` for new representations and `status()` for connectivity, age and errors. The default combines bearer-authenticated SSE with conditional polling. A failed network refresh blocks reads by default. A 401 or 403 invalidates all captured getters. Replace the credential and recreate the client. File storage and bounded offline reads are separate opt-ins. Disconnected clients cannot discover revocation immediately. See the [SDK policy](docs/SDK-DESIGN.md) before enabling either.
+
+The original source-only `ConfigClient` and numeric effective-value endpoint remain for existing callers. Use the packaged client for the new freshness and recovery guarantees.
 
 ## Further reading
 
+- [Security design, access matrix and walkthrough](docs/SECURITY-DESIGN.md)
+- [Phase 3 implementation and verification](docs/PHASE-03-REPORT.md)
 - [Architecture and data flow](docs/ARCHITECTURE.md)
 - [Design decisions and trade-offs](docs/DECISIONS.md)
 - [Phase 1 audit, verification and limitations](docs/PHASE-01-REPORT.md)
 - [Relational database design and recovery](docs/DATABASE-DESIGN.md)
 - [Phase 2 audit, tests and measured query plans](docs/PHASE-02-REPORT.md)
-- [Roadmap and Phase 3 prerequisites](docs/ROADMAP.md)
+- [SDK lifecycle, API and consistency](docs/SDK-DESIGN.md)
+- [Phase 4 verification and measurements](docs/PHASE-04-REPORT.md)
+- [Roadmap and next steps](docs/ROADMAP.md)

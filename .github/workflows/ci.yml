@@ -29,6 +29,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - run: npm run sdk:demo
       - name: Migrate twice and verify the database using the compiled CLI
         env:
           DATABASE_URL: postgresql://confighub:ci-disposable@127.0.0.1:5432/confighub_test
@@ -48,7 +49,7 @@ jobs:
           setsid npm start &
           api_pid=$!
           trap 'kill -- -"$api_pid" || true' EXIT
-          curl --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:4000/api/health | grep '"version":1'
+          curl --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:4000/api/health | grep '"status":"ok"'
           curl --fail http://127.0.0.1:4000/ | grep 'ConfigHub'
 
       - name: Smoke test the development proxy without an environment file
@@ -69,4 +70,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - run: npm run sdk:demo
       - run: npm test

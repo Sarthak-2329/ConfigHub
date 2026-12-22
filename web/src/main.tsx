@@ -1,3 +1,6 @@
+import { Session, type Profile } from './Session';
+import { Administration } from './Administration';
+import type { Projection } from '../../src/application/access';
 import React, { useEffect, useState, useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Resolver, type Snapshot, type Value, type Revision } from '../../src/core/model';
@@ -5,7 +8,12 @@ import { Editor } from './Editor';
 import { useWorkspace } from './use-workspace';
 import { api, type Draft } from './workspace';
 import './style.css';
-type View = 'Settings' | 'History' | 'Live clients';
+type View = 'Settings' | 'History' | 'Live clients' | 'Access';
+function rows(snapshot: Snapshot, id: string) {
+  if ('effective' in snapshot)
+    return (snapshot as Projection).effective.find((t) => t.tenantId === id)?.settings ?? [];
+  return snapshot.tenants.some((t) => t.id === id) ? new Resolver(snapshot).all(id) : [];
+}
 function ValueText({ value }: { value: Value }) {
   return (
     <span className={typeof value === 'boolean' ? (value ? 'bool on' : 'bool off') : 'value'}>
@@ -44,7 +52,11 @@ function RevisionDetails({ version, close }: { version: number; close: () => voi
   );
 }
 
-function App() {
+function App({ profile, logout }: { profile: Profile; logout: () => void }) {
+  const admin = profile.role === 'PLATFORM_ADMIN';
+  const edit = admin || profile.role === 'TENANT_EDITOR';
+  const tabs: View[] = ['Settings', 'History', 'Live clients'];
+  if (admin) tabs.push('Access');
   const { workspace, connected, loadError, reload } = useWorkspace();
   const snapshot = workspace?.snapshot;
   const history = workspace?.history ?? [];
@@ -61,11 +73,14 @@ function App() {
   }, [snapshot, online]);
   const tenants = snapshot?.tenants ?? [];
   useEffect(() => {
-    if (snapshot && !snapshot.tenants.some((t) => t.id === tenant)) setTenant('global');
+    if (snapshot && !snapshot.tenants.some((t) => t.id === tenant))
+      setTenant(snapshot.tenants[0].id);
   }, [snapshot, tenant]);
   const selected = tenants.find((t) => t.id === tenant);
-  const resolver = useMemo(() => (snapshot ? new Resolver(snapshot) : null), [snapshot]);
-  const effective = resolver && selected ? resolver.all(tenant) : [];
+  const effective = useMemo(
+    () => (snapshot && selected ? rows(snapshot, tenant) : []),
+    [snapshot, selected, tenant],
+  );
   const filtered = effective.filter((e) => e.key.toLowerCase().includes(search.toLowerCase()));
   const pathNames: string[] = [];
   let current = selected;
@@ -115,7 +130,7 @@ function App() {
           </div>
         </div>
         <div className="section-label">WORKSPACE</div>
-        {(['Settings', 'History', 'Live clients'] as View[]).map((tab, i) => (
+        {tabs.map((tab, i) => (
           <button
             key={tab}
             onClick={() => {
@@ -124,27 +139,36 @@ function App() {
             }}
             className={'nav ' + (view === tab ? 'nav-active' : '')}
           >
-            <span className="nav-icon">{['⊞', '◴', '◉'][i]}</span>
+            <span className="nav-icon">{['⊞', '◴', '◉', '⚿'][i]}</span>
             {tab}
           </button>
         ))}
         <div className="section-header">
           <div className="section-label">TENANTS</div>
-          <button
-            className="icon"
-            title="Add tenant"
-            disabled={!workspace}
-            onClick={() => open({ type: 'tenant' })}
-          >
-            +
-          </button>
+          {admin && (
+            <button
+              className="icon"
+              title="Add tenant"
+              disabled={!workspace}
+              onClick={() => open({ type: 'tenant' })}
+            >
+              +
+            </button>
+          )}
         </div>
         <div className="tree">{tree(null)}</div>
+        <div className="account">
+          <b>{profile.display}</b>
+          <small>{profile.role?.replaceAll('_', ' ')}</small>
+          <button className="nav" onClick={logout}>
+            Sign out
+          </button>
+        </div>
         <div className="aside-footer">
           <span className={'status-dot ' + (connected ? 'green' : 'amber')} />
           <div>
             <b>{connected ? 'Live connection' : 'Reconnecting'}</b>
-            <small>Development only · No auth</small>
+            <small>Authenticated session</small>
           </div>
         </div>
       </aside>
@@ -159,21 +183,29 @@ function App() {
                 ? 'Configuration'
                 : view === 'History'
                   ? 'Version history'
-                  : 'Live propagation'}
+                  : view === 'Access'
+                    ? 'Access management'
+                    : 'Live propagation'}
             </h1>
             <p>
               {view === 'Settings'
-                ? 'Manage shared settings and tenant-specific overrides.'
+                ? edit
+                  ? 'Manage settings and tenant-specific overrides.'
+                  : 'Read-only access to your assigned tenants.'
                 : view === 'History'
-                  ? 'Review configuration changes and restore earlier states.'
-                  : 'Observe inheritance and compare online and offline snapshots.'}
+                  ? admin
+                    ? 'Review configuration changes and restore earlier states.'
+                    : 'Review your scoped configuration history.'
+                  : view === 'Access'
+                    ? 'Manage people, tenant permissions and machine credentials.'
+                    : 'Observe inheritance and compare online and offline snapshots.'}
             </p>
           </div>
           <div className="top-actions">
             <span className="version">
               VERSION <strong>{snapshot?.version ?? '—'}</strong>
             </span>
-            {view === 'Settings' && (
+            {view === 'Settings' && admin && (
               <button
                 className="primary"
                 disabled={!workspace}
@@ -200,28 +232,33 @@ function App() {
           <div className="panel empty">Connecting to configuration server…</div>
         ) : (
           <>
-            <div className="stats">
-              <div className="stat">
-                <span>Tenants</span>
-                <strong>{tenants.length}</strong>
-                <small>Across hierarchy</small>
+            {view === 'Access' && admin && (
+              <Administration self={profile.id} version={snapshot.version} />
+            )}
+            {view !== 'Access' && (
+              <div className="stats">
+                <div className="stat">
+                  <span>Tenants</span>
+                  <strong>{tenants.length}</strong>
+                  <small>Across hierarchy</small>
+                </div>
+                <div className="stat">
+                  <span>Setting definitions</span>
+                  <strong>{snapshot.definitions.length}</strong>
+                  <small>Typed and validated</small>
+                </div>
+                <div className="stat">
+                  <span>Explicit overrides</span>
+                  <strong>{snapshot.overrides.length}</strong>
+                  <small>In this view</small>
+                </div>
+                <div className="stat">
+                  <span>Current revision</span>
+                  <strong>v{snapshot.version}</strong>
+                  <small>{admin ? 'Workspace version' : 'Scoped version'}</small>
+                </div>
               </div>
-              <div className="stat">
-                <span>Setting definitions</span>
-                <strong>{snapshot.definitions.length}</strong>
-                <small>Typed and validated</small>
-              </div>
-              <div className="stat">
-                <span>Explicit overrides</span>
-                <strong>{snapshot.overrides.length}</strong>
-                <small>Across all tenants</small>
-              </div>
-              <div className="stat">
-                <span>Current revision</span>
-                <strong>v{snapshot.version}</strong>
-                <small>Monotonic version</small>
-              </div>
-            </div>
+            )}
             {view === 'Settings' && (
               <section className="panel">
                 <div className="panel-head">
@@ -261,7 +298,9 @@ function App() {
                           <td>
                             <span className={'tag ' + (!row.inherited ? 'local' : '')}>
                               {row.source === null
-                                ? 'Default'
+                                ? admin
+                                  ? 'Default'
+                                  : 'Shared value'
                                 : tenants.find((t) => t.id === row.source)?.name}
                             </span>
                             <small>{row.inherited ? 'Inherited' : 'Local override'}</small>
@@ -270,14 +309,16 @@ function App() {
                             <span className="type">{row.definition.type}</span>
                           </td>
                           <td>
-                            <button
-                              className="secondary"
-                              onClick={() => {
-                                open({ type: 'edit', setting: row });
-                              }}
-                            >
-                              Edit
-                            </button>
+                            {edit && (
+                              <button
+                                className="secondary"
+                                onClick={() => {
+                                  open({ type: 'edit', setting: row });
+                                }}
+                              >
+                                Edit
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -292,7 +333,11 @@ function App() {
                 <div className="panel-head">
                   <div>
                     <h2>Revisions</h2>
-                    <p>Rollback always creates a higher version.</p>
+                    <p>
+                      {admin
+                        ? 'Rollback always creates a higher version.'
+                        : 'Only changes to this view appear here.'}
+                    </p>
                   </div>
                 </div>
                 <div className="table-wrap">
@@ -313,15 +358,15 @@ function App() {
                             {r.version === snapshot.version && <small>Current</small>}
                           </td>
                           <td>
-                            {r.reason}
+                            {r.reason ?? 'Scoped configuration'}
                             <small>{r.author}</small>
                           </td>
-                          <td>{new Date(r.timestamp).toLocaleString()}</td>
+                          <td>{r.timestamp ? new Date(r.timestamp).toLocaleString() : '—'}</td>
                           <td className="history-actions">
                             <button className="secondary" onClick={() => setDetails(r.version)}>
                               View
                             </button>
-                            {r.version < snapshot.version && (
+                            {admin && r.version < snapshot.version && (
                               <button
                                 className="secondary"
                                 onClick={() => {
@@ -351,12 +396,15 @@ function App() {
                   </div>
                 </div>
                 <div className="client-grid">
-                  {['northstar', 'blr', 'mum']
+                  {tenants
+                    .filter((t) => t.parentId !== null || tenants.length <= 3)
+                    .map((t) => t.id)
+                    .slice(0, 3)
                     .filter((t) => snapshot.tenants.some((x) => x.id === t))
                     .map((id, i) => {
                       const snap = i === 2 ? demoSnapshot : snapshot;
                       const t = snapshot.tenants.find((x) => x.id === id)!;
-                      const resolved = snap ? new Resolver(snap).all(id) : [];
+                      const resolved = snap ? rows(snap, id) : [];
                       return (
                         <article className="client" key={id}>
                           <div className="client-heading">
@@ -391,8 +439,7 @@ function App() {
           </>
         )}
         <footer>
-          ConfigHub <span>•</span> Developer preview <span>•</span> Development only · No
-          authentication
+          ConfigHub <span>•</span> Local developer preview <span>•</span> Synthetic data only
         </footer>
       </main>
 
@@ -411,4 +458,8 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(
+  <Session>
+    {(profile, logout) => <App key={profile.id} profile={profile} logout={logout} />}
+  </Session>,
+);

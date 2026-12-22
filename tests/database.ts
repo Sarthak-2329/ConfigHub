@@ -1,3 +1,4 @@
+import { proof } from './session';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { it } from 'vitest';
@@ -30,7 +31,7 @@ export const database = it.extend<{ pg: Fixture }>({
         connectionString: connection.href,
         first,
         second,
-        service: new ConfigService(first),
+        service: new ConfigService(first, proof),
       });
     } finally {
       await Promise.all([first.close(), second.close(), db.end()]);

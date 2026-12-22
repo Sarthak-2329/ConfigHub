@@ -38,7 +38,10 @@ export function useWorkspace() {
     const stream = new EventSource('/api/stream');
     stream.onopen = () => setConnected(true);
     stream.onmessage = reload;
-    stream.onerror = () => setConnected(false);
+    stream.onerror = () => {
+      setConnected(false);
+      reload();
+    };
     const poll = setInterval(reload, 10000);
     return () => {
       refresh.current = () => {};

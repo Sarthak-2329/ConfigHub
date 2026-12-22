@@ -615,3 +615,115 @@ footer span {
     font-size: 27px;
   }
 }
+
+.signin {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #101c30;
+  padding: 24px;
+}
+.login-wrap {
+  width: min(390px, 100%);
+}
+.signin .brand {
+  color: white;
+  justify-content: center;
+  padding-bottom: 24px;
+}
+.login-card {
+  display: grid;
+  gap: 16px;
+  padding: 30px;
+}
+.login-card p,
+.admin p {
+  color: #61718b;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.login-card label,
+.admin label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #435574;
+}
+.demo-note {
+  margin-top: 20px;
+  padding: 16px 20px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #ced9ea;
+  background: #1b2b46;
+  border-radius: 10px;
+}
+.demo-note p {
+  margin: 5px 0;
+}
+.demo-note code {
+  color: white;
+}
+.account {
+  margin-top: auto;
+  display: grid;
+  gap: 5px;
+  padding: 24px 10px 4px;
+  overflow-wrap: anywhere;
+}
+.account small {
+  color: #a8b9d0;
+  font-size: 11px;
+}
+.account .nav {
+  padding: 9px 0;
+  color: #c6c9ff;
+}
+.account + .aside-footer {
+  margin-top: 8px;
+}
+.admin {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.admin section {
+  padding: 20px;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.admin form,
+.credential {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+}
+.admin select[multiple] {
+  height: 110px;
+}
+.admin input,
+.admin select {
+  max-width: 100%;
+  min-width: 0;
+}
+.admin label {
+  flex: 1;
+  min-width: min(170px, 100%);
+}
+.admin td,
+.admin code {
+  max-width: 320px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.admin td {
+  font-size: 12px;
+}
+.credential {
+  align-items: center;
+  border-top: 1px solid #dee5f0;
+}
