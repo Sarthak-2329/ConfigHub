@@ -29,6 +29,7 @@ import {
   type Security,
 } from './access.js';
 
+import { measure } from '../operations.js';
 import { historical, prepare, resolveDraft, scoped } from './review.js';
 import { compare, resource } from '../core/comparison.js';
 import { page } from './history.js';
@@ -276,7 +277,7 @@ export class ConfigService {
         reason: reason.trim(),
         snapshot,
       };
-      evolve(s, base, snapshot, restoreFrom, user);
+      measure('grant_evolution', () => evolve(s, base, snapshot, restoreFrom, user));
       const affected =
         restoreFrom === undefined
           ? JSON.stringify(operations.map(resource))

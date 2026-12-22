@@ -31,6 +31,7 @@ export type Section<K extends Exclude<keyof Snapshot, 'version'>> = Pick<Snapsho
 
 export interface Store {
   init(): Promise<void>;
+  ready?(): Promise<boolean>;
   latestVersion(): Promise<number>;
   current(): Promise<Revision>;
   forTenant(id: string): Promise<Snapshot>;

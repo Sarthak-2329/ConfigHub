@@ -1,0 +1,117 @@
+> confighub@0.1.0 db:explain
+> node --import tsx scripts/explain.ts
+
+{ server_version: '15.4' }
+
+Active version
+Seq Scan on config_head (actual rows=1 loops=1)
+  Filter: singleton
+
+Current revision
+Nested Loop (actual rows=1 loops=1)
+  InitPlan 1 (returns $0)
+    ->  Aggregate (actual rows=1 loops=1)
+          ->  Seq Scan on config_tenant (actual rows=2048 loops=1)
+  InitPlan 2 (returns $1)
+    ->  Aggregate (actual rows=1 loops=1)
+          ->  Seq Scan on config_definition (actual rows=128 loops=1)
+  InitPlan 3 (returns $2)
+    ->  Aggregate (actual rows=1 loops=1)
+          ->  Seq Scan on config_override (actual rows=16384 loops=1)
+  ->  Seq Scan on config_head w (actual rows=1 loops=1)
+  ->  Index Scan using config_history_pkey on config_history h (actual rows=1 loops=1)
+        Index Cond: (version = w.version)
+
+Tenant overrides
+Result (actual rows=1 loops=1)
+  One-Time Filter: $1
+  InitPlan 1 (returns $0)
+    ->  Aggregate (actual rows=1 loops=1)
+          ->  Bitmap Heap Scan on config_override (actual rows=8 loops=1)
+                Recheck Cond: ((tenant_id)::text = 't2048'::text)
+                Heap Blocks: exact=1
+                ->  Bitmap Index Scan on config_override_pkey (actual rows=8 loops=1)
+                      Index Cond: ((tenant_id)::text = 't2048'::text)
+  InitPlan 2 (returns $1)
+    ->  Index Only Scan using config_tenant_id_depth_key on config_tenant (actual rows=1 loops=1)
+          Index Cond: (id = 't2048'::text)
+          Heap Fetches: 1
+  ->  Seq Scan on config_head (actual rows=1 loops=1)
+
+Effective input
+Result (actual rows=1 loops=1)
+  One-Time Filter: $7
+  CTE lineage
+    ->  Recursive Union (actual rows=12 loops=1)
+          ->  Index Scan using config_tenant_id_depth_key on config_tenant (actual rows=1 loops=1)
+                Index Cond: ((id)::text = 't2048'::text)
+          ->  Nested Loop (actual rows=1 loops=12)
+                ->  WorkTable Scan on lineage l (actual rows=1 loops=12)
+                ->  Limit (actual rows=1 loops=12)
+                      ->  Index Scan using config_tenant_id_depth_key on config_tenant config_tenant_1 (actual rows=1 loops=12)
+                            Index Cond: ((id)::text = (l.parent_id)::text)
+  InitPlan 2 (returns $3)
+    ->  Aggregate (actual rows=1 loops=1)
+          ->  CTE Scan on lineage (actual rows=12 loops=1)
+  InitPlan 3 (returns $4)
+    ->  Aggregate (actual rows=1 loops=1)
+          ->  Seq Scan on config_definition (actual rows=128 loops=1)
+  InitPlan 5 (returns $6)
+    ->  Aggregate (actual rows=1 loops=1)
+          InitPlan 4 (returns $5)
+            ->  CTE Scan on lineage lineage_1 (actual rows=12 loops=1)
+          ->  Bitmap Heap Scan on config_override (actual rows=96 loops=1)
+                Recheck Cond: ((tenant_id)::text = ANY ($5))
+                Heap Blocks: exact=10
+                ->  Bitmap Index Scan on config_override_pkey (actual rows=96 loops=1)
+                      Index Cond: ((tenant_id)::text = ANY ($5))
+  InitPlan 6 (returns $7)
+    ->  CTE Scan on lineage lineage_2 (actual rows=1 loops=1)
+  ->  Seq Scan on config_head (actual rows=1 loops=1)
+
+Child lookup
+Index Scan using config_children on config_tenant (actual rows=2 loops=1)
+  Index Cond: ((parent_id)::text = 't8'::text)
+
+Definition lookup
+Seq Scan on config_definition (actual rows=1 loops=1)
+  Filter: ((key)::text = 'k15'::text)
+  Rows Removed by Filter: 127
+
+Setting references
+Bitmap Heap Scan on config_override (actual rows=128 loops=1)
+  Recheck Cond: ((key)::text = 'k15'::text)
+  Heap Blocks: exact=128
+  ->  Bitmap Index Scan on config_override_definition (actual rows=128 loops=1)
+        Index Cond: ((key)::text = 'k15'::text)
+
+History page
+Limit (actual rows=21 loops=1)
+  ->  Nested Loop Left Join (actual rows=21 loops=1)
+        ->  Index Scan Backward using config_history_pkey on config_history h (actual rows=21 loops=1)
+              Index Cond: (version <= '700'::bigint)
+        ->  Index Scan using config_audit_revision_key on config_audit a (actual rows=1 loops=21)
+              Index Cond: (revision = h.version)
+
+Restores page
+Limit (actual rows=21 loops=1)
+  ->  Merge Join (actual rows=21 loops=1)
+        Merge Cond: (h.version = a.revision)
+        ->  Index Scan Backward using config_history_pkey on config_history h (actual rows=201 loops=1)
+              Index Cond: (version <= '700'::bigint)
+        ->  Index Scan Backward using config_audit_revision_key on config_audit a (actual rows=51 loops=1)
+              Filter: (action = 'rollback'::text)
+              Rows Removed by Filter: 450
+
+Scoped page
+Limit (actual rows=21 loops=1)
+  ->  Index Only Scan Backward using config_scope_revision_pkey on config_scope_revision (actual rows=21 loops=1)
+        Index Cond: ((grant_id = '<synthetic-grant-uuid>'::uuid) AND (local_version <= '700'::bigint))
+        Heap Fetches: 21
+
+All metadata
+Index Scan Backward using config_history_pkey on config_history h (actual rows=1000 loops=1)
+
+Historical revision
+Index Scan using config_history_pkey on config_history h (actual rows=1 loops=1)
+  Index Cond: (version = '700'::bigint)

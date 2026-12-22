@@ -13,16 +13,16 @@ function evaluate() {
   const { state, stream } = client.status();
   // Each booking reads both settings from one immutable view. Reject if either read fails.
   let decision = 'blocked';
-  let cutoff;
   try {
     const view = client.view();
     const enabled = view.get('booking.enabled', 'boolean');
-    cutoff = view.get('booking.cutoffMinutes', 'number');
+    const cutoff = view.get('booking.cutoffMinutes', 'number');
     decision = enabled && 50 >= cutoff ? 'accept' : 'reject';
   } catch (error) {
     if (!(error instanceof ConfigHubError)) throw error;
   }
-  const event = { state, stream, decision, cutoff };
+  // Report the decision without exposing the tenant's settings in service logs.
+  const event = { state, stream, decision };
   const line = JSON.stringify(event);
   if (line !== previous) {
     previous = line;

@@ -2,7 +2,20 @@
 
 ConfigHub is a local configuration management platform for tenant hierarchies. Define a typed setting once, override it on a branch, and see which value each tenant inherits. Every accepted batch produces one numbered revision that can be inspected or restored.
 
-**Local developer preview.** Browser users sign in with a server-side session. Machine clients use separate scoped credentials. Keep both the API and PostgreSQL on loopback. Use synthetic, non-sensitive settings only. ConfigHub does not provide secrets management.
+[Project overview and diagrams](docs/PROJECT-OVERVIEW.md) · [Deployment guide](docs/DEPLOYMENT-GUIDE.md) · [Operations runbook](docs/OPERATIONS-RUNBOOK.md) · [Benchmarks](docs/PERFORMANCE-REPORT.md) · [Final validation](docs/PHASE-06-REPORT.md)
+
+**Local reference implementation.** Browser users sign in with a server-side session. Machine clients use separate scoped credentials. Keep development listeners on loopback. The separate HTTPS deployment publishes only its loopback proxy. Use synthetic, non-sensitive settings only. ConfigHub does not provide secrets management.
+
+## Choose a starting point
+
+| Goal | What to run |
+| --- | --- |
+| Inspect inheritance and review a conflict | [Development demo](#run-the-demo) with no database |
+| See a separate service change a booking decision | `npm ci` then `npm run sdk:demo` |
+| Demonstrate shared state, HTTPS, SSE and restart | [Two-instance deployment](#run-the-https-deployment) |
+| Review the engineering evidence | [Phase 6 report](docs/PHASE-06-REPORT.md) and [raw runs](docs/evidence/) |
+
+The final local suite passed 177 tests across 21 files with PostgreSQL. A separate mixed workload covered 15, 105 and 405 tenants on one and two processes. See the [measurement conditions](docs/PERFORMANCE-REPORT.md) before interpreting the results.
 
 ## Run the demo
 
@@ -17,7 +30,7 @@ Open [the console](http://127.0.0.1:5173/) and check [API health](http://127.0.0
 
 ### Demo walkthrough
 
-The in-memory server creates the following synthetic users with the shared password `ConfigHub-demo!`. PostgreSQL has **no default accounts**.
+The development-only in-memory server creates the following synthetic users with the shared password `ConfigHub-demo!`. Direct PostgreSQL migrations create **no default accounts**. The separate Docker initialization job uses a generated password.
 
 | Username | Access |
 | --- | --- |
@@ -42,6 +55,20 @@ The in-memory server creates the following synthetic users with the shared passw
 
 Drafts live in one browser tab. Closing the draft panel keeps its operations. Discarding, signing out, losing access or reloading can lose the draft. **+ Override** can target tenants and keys created earlier in the same batch. Administrators can use **Definition** to revise defaults, descriptions and numeric bounds. All surviving overrides must be valid at that step. Type conversion and direct definition removal are unsupported.
 
+## Run the HTTPS deployment
+
+Install Docker with Linux containers and a recent Compose plugin. From the project root run the following. Generate the private environment file only once.
+
+```sh
+npm ci
+npm run deploy:env -- --demo
+npm run deploy:up
+```
+
+Follow the [local CA instructions](docs/DEPLOYMENT-GUIDE.md#https-trust) before opening [the HTTPS console](https://localhost:8443). Use `admin` and the generated `INITIAL_PASSWORD` from `.env.deploy`. Omit `--demo` when generating the file to provision only the administrator on a fresh database.
+
+Caddy routes to two non-root Node processes sharing a private PostgreSQL instance. The [walkthrough](docs/DEPLOYMENT-GUIDE.md#short-demonstration) covers a conflict, a multi-change publish, SDK updates, history, isolation, metrics and restart. `npm run deploy:down` retains history and CA volumes. Keep generated files private. This single-host installation has no automatic failover for PostgreSQL or the proxy.
+
 ## Commands
 
 | Command | Behavior |
@@ -52,6 +79,12 @@ Drafts live in one browser tab. Closing the draft panel keeps its operations. Di
 | `npm run db:migrate` | Initialize or upgrade the selected database and verify the result |
 | `npm run admin:bootstrap` | Create the first PostgreSQL administrator explicitly, once, on loopback |
 | `npm run db:verify` | Check the ledger, current state, head snapshot and retained legacy revisions without writes |
+| `npm run db:verify-archive` | Verify the migration ledger, live state and every stored snapshot on a quiescent database |
+| `npm run deploy:smoke` | Build and check a fresh isolated two-app HTTPS deployment, then remove its volumes |
+| `npm run deploy:faults` | Also pause an instance and interrupt the disposable database |
+| `npm run ops:load` | Exercise mixed workloads and write measurements to `.local-ops/load.json` |
+| `npm run ops:faults` | Run the two-process PostgreSQL, client failure and shutdown drill |
+| `npm run ops:recovery` | Create, back up, restore and quarantine a test fixture in two new databases |
 | `npm run history:measure` | Compare full, incremental and checkpoint history. Set `TEST_DATABASE_URL` for temporary JSONB storage and readback measurements |
 | `npm run db:explain` | Run representative query plans against a disposable test database |
 | `npm run typecheck` | Check server, SDK, frontend, tests and tool configuration with strict TypeScript |
@@ -63,6 +96,8 @@ Drafts live in one browser tab. Closing the draft panel keeps its operations. Di
 | `npm run sdk:measure` | Measure authenticated HTTP body sizes, request counts and local timings on synthetic data |
 | `npm start` | Serve the compiled API and UI together at [port 4000](http://127.0.0.1:4000/) by default |
 
+Run `npm run build` first for the `ops:*` commands. They require a dedicated disposable loopback `TEST_DATABASE_URL`. Recovery additionally needs `CREATEDB` and PostgreSQL client tools. Read the [isolation and recovery requirements](docs/OPERATIONS-RUNBOOK.md#repeat-the-isolated-exercises).
+
 For a local production-build smoke test, run `npm run build` then `npm start`. The server runs emitted JavaScript and serves only `dist/web` as static content. Leave `NODE_ENV` unset for a database-free smoke test.
 
 ## Environment and PostgreSQL
@@ -71,7 +106,7 @@ Copy [.env.example](.env.example) to `.env` in the project root if needed. Power
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `HOST` | `127.0.0.1` | API bind address. Only this address, `localhost` and `::1` are accepted |
+| `HOST` | `127.0.0.1` | API bind address. Direct mode accepts loopback only. Container mode requires explicit HTTPS proxy configuration |
 | `PORT` | `4000` | API port, 1–65535. Vite proxies `/api` there. Reserve 5173 for Vite |
 | `DATABASE_URL` | unset | PostgreSQL connection URL for the app. If absent, revisions live in memory |
 | `POSTGRES_PORT` | `5432` | Compose host port. Use the same port in local database URLs |
@@ -79,11 +114,13 @@ Copy [.env.example](.env.example) to `.env` in the project root if needed. Power
 | `TEST_DATABASE_URL` | unset | Optional disposable database for integration tests. Set in the test process environment |
 | `NODE_ENV` | unset | `production` rejects in-memory storage. Browser login in production mode requires HTTPS and Secure cookies |
 
+See [deployment variables](docs/DEPLOYMENT-GUIDE.md#deployment-variables) for log level, instance ID, pool limit, protected metrics and explicit proxy configuration. Keep the development `.env` and deployment `.env.deploy` separate.
+
 For local persistence, choose a unique development password. In `.env`, set `POSTGRES_PASSWORD` and use the same password, URL-encoded, in `DATABASE_URL=postgresql://confighub:URL_ENCODED_PASSWORD@127.0.0.1:5432/confighub`. If another local PostgreSQL server already occupies port 5432, set `POSTGRES_PORT=15432` and change the port in `DATABASE_URL` to 15432. Never put credentials in the frontend or commit the file.
 
 ### Fresh database or upgrade
 
-**Before upgrading, stop all old servers and back up the database.** ConfigHub automatically applies pending migrations when it starts with PostgreSQL. The upgrade keeps `config_revision` for verification and makes it read-only. Migration 002 adds security tables, preserves previous revisions and starts with no grants. Review existing global definitions and root branches before granting access. Read the [migration and recovery procedure](docs/DATABASE-DESIGN.md#migration-and-recovery) first.
+**Before upgrading, stop all old servers and back up the database.** Direct PostgreSQL startup applies pending migrations by default. `MIGRATE_ON_START=false` requires prior initialization. The HTTPS stack has a dedicated migration job. The upgrade keeps `config_revision` for verification and makes it read-only. Migration 002 adds security tables, preserves previous revisions and starts with no grants. Review existing global definitions and root branches before granting access. Read the [migration and recovery procedure](docs/DATABASE-DESIGN.md#migration-and-recovery) first.
 
 For a new local PostgreSQL 16 instance, use the Compose command below. Skip the first command if using an existing database. Run all commands from the repository root.
 
@@ -143,7 +180,7 @@ npm run db:explain
 
 ## HTTP contract
 
-See the [complete access matrix](docs/SECURITY-DESIGN.md#access-matrix). Only health and login are public. For browser login POST JSON containing `login` and `password` to `/api/login` with `X-ConfigHub: 1`. Send the returned HttpOnly cookie on subsequent requests. Read `csrf` from `/api/me` and supply `X-CSRF-Token` on every authenticated POST, including `/api/logout` with `{}`. Browser clients must use the same origin. Machine credentials use `Authorization: Bearer <token>` without a cookie.
+See the [complete access matrix](docs/SECURITY-DESIGN.md#access-matrix). Only health and login are public API operations. Direct operational endpoints `/readyz`, `/livez` and token-protected `/metrics` are blocked at the deployment proxy. For browser login POST JSON containing `login` and `password` to `/api/login` with `X-ConfigHub: 1`. Send the returned HttpOnly cookie on subsequent requests. Read `csrf` from `/api/me` and supply `X-CSRF-Token` on every authenticated POST, including `/api/logout` with `{}`. Browser clients must use the same origin. Machine credentials use `Authorization: Bearer <token>` without a cookie.
 
 | Method | Path | Successful result |
 | --- | --- | --- |
@@ -240,4 +277,4 @@ The original source-only `ConfigClient` and numeric effective-value endpoint rem
 - [Phase 2 audit, tests and measured query plans](docs/PHASE-02-REPORT.md)
 - [SDK lifecycle, API and consistency](docs/SDK-DESIGN.md)
 - [Phase 4 verification and measurements](docs/PHASE-04-REPORT.md)
-- [Roadmap and next steps](docs/ROADMAP.md)
+- [Completed roadmap and open operational work](docs/ROADMAP.md)

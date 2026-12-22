@@ -1,5 +1,7 @@
 # ConfigHub roadmap
 
+All six original phases are implemented and exercised locally. The [project overview](PROJECT-OVERVIEW.md) explains the resulting system. Historical reports record capabilities at the end of each phase. The [Phase 6 report](PHASE-06-REPORT.md) defines the latest validation boundary.
+
 ## Phase 1 · Foundation
 
 Implemented in this workspace. See the [audit report](PHASE-01-REPORT.md) for the test evidence, compatibility changes and gaps. Keep the preview local and use synthetic data.
@@ -16,7 +18,7 @@ Implemented in this workspace. See [security design](SECURITY-DESIGN.md) for the
 
 ## Before Phase 4
 
-Phase 3 supplied revocable exact-tenant credentials, policy checks in coherent store reads and scoped stream hints. The client now defines bounded outage behavior and handles version resets and credential replacement. Operational measurements of grant projection costs and a representative backup rehearsal remain open.
+The original prerequisites were revocable exact-tenant credentials, policy checks in coherent store reads and scoped stream hints. Phase 3 supplied these. Phase 4 used them for outage handling, view expiry and credential replacement.
 
 ## Phase 4 · Client reliability
 
@@ -28,13 +30,18 @@ Implemented locally. [Change management design](CHANGE-MANAGEMENT-DESIGN.md) des
 
 ## Before Phase 6
 
-- Choose workload distributions for depth, branch width, definitions, assignments, authorized grants, edit batch size and stream count. Record the PostgreSQL version, hardware and cold or warm cache conditions.
-- Rehearse backup recovery with retired identities, revocations and audit records. Set recovery objectives and define which checks must pass before reopening traffic.
-- Measure lock wait time, token recomputation, fallback checks, filtered history and catalog rebuilds under contention. Include slow subscribers, interrupted requests and failed storage.
-- Run hosted Linux and Windows CI. Establish supported deployment boundaries, TLS termination, credential rotation and user-facing failure behavior before exposing the service beyond loopback.
+The original checklist called for synthetic workload distributions, measured lock contention, recovery of historical and security state, explicit TLS and readiness boundaries, and CI coverage on both platforms. The local exercises below address those areas. A hosted workflow run remains outstanding.
 
 ## Phase 6 · Operational validation
 
-Measure realistic hierarchy sizes, change frequencies and stream counts. Test PostgreSQL failure and recovery, backup restoration, slow clients and multiple application instances before choosing a coordination mechanism. Establish operational metrics, deployment boundaries, TLS, readiness checks and runbooks.
+Implemented and exercised on a single workstation. The [deployment guide](DEPLOYMENT-GUIDE.md) covers two application processes, a loopback TLS proxy, migration job and private persistent PostgreSQL. The [runbook](OPERATIONS-RUNBOOK.md) covers observability, draining, faults, ambiguous publication outcomes and isolated recovery. The [load report](PERFORMANCE-REPORT.md) includes repeat measurements, query plans and a bounded resolver optimization. The existing poll and full snapshots remain.
 
-**Exit criteria.** Reproducible experiments report the workload, environment, latency distribution, error rates and recovery behavior. Publish only claims supported by the recorded runs.
+The [verification report](PHASE-06-REPORT.md) records passing local builds, tests, browser checks, deployment, fault injection and a real dump/restore drill. Hosted GitHub Actions has not run as part of this work.
+
+## Beyond the original scope
+
+- Run the hosted matrix on an approved branch. Add image scanning, update digests and review the release procedure before distributing artifacts.
+- Establish deployment-specific service objectives. Repeat longer open-loop tests on independent machines, including WAN stalls, recovery load, steady-state database growth and measured lock waits.
+- Before public access, review end-to-end TLS, independent credential rotation, shared throttling, administrative recovery, network policy, protected monitoring and security review.
+- Schedule encrypted backups, retain an independent security change record and rehearse full cutover against agreed recovery objectives. Consider redundancy for the host, database and proxy according to actual availability requirements.
+- Revisit notification latency, history retention or writer partitioning only with measured requirements and tested preservation of inheritance, access and recovery semantics.

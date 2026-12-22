@@ -172,10 +172,10 @@ export function project(
   g: Grant,
   snapshot: Snapshot,
   version = g.versions.length,
+  resolver = new Resolver(snapshot),
 ): Projection {
   allow(g.role === 'TENANT_EDITOR' || g.role === 'TENANT_VIEWER');
   const ids = visible(s, g, snapshot);
-  const resolver = new Resolver(snapshot);
   const tenants = snapshot.tenants
     .filter((t) => ids.has(t.id))
     .map((t) => ({ ...t, parentId: t.parentId && ids.has(t.parentId) ? t.parentId : null }));
@@ -192,17 +192,29 @@ export function project(
     })),
   };
 }
-export function machine(s: Security, g: Grant, snapshot: Snapshot) {
+export function machine(
+  s: Security,
+  g: Grant,
+  snapshot: Snapshot,
+  resolver = new Resolver(snapshot),
+) {
   allow(g.role === 'SDK_CLIENT');
   const [tenantId] = rootIds(s, g);
   allow(tenantId);
   return {
     tenantId,
-    settings: new Resolver(snapshot).all(tenantId).map(({ key, value }) => ({ key, value })),
+    settings: resolver.all(tenantId).map(({ key, value }) => ({ key, value })),
   };
 }
-function comparable(s: Security, g: Grant, snapshot: Snapshot) {
-  return g.role === 'SDK_CLIENT' ? machine(s, g, snapshot) : project(s, g, snapshot);
+// Transaction-local indexes only. Every grant still gets its own authorization and projection.
+function comparisons(s: Security, snapshot: Snapshot) {
+  let resolver: Resolver | undefined;
+  return (g: Grant) => {
+    resolver ??= new Resolver(snapshot);
+    return g.role === 'SDK_CLIENT'
+      ? machine(s, g, snapshot, resolver)
+      : project(s, g, snapshot, g.versions.length, resolver);
+  };
 }
 
 // Retained IDs survive only continuous membership in the same parent incarnation.
@@ -240,17 +252,20 @@ export function evolve(
     for (const child of children.get(t.id) ?? []) queue.push(child);
   }
   const updated = { ...s, bindings: [...fresh.values()] };
-  if (base)
+  if (base) {
+    const before = comparisons(s, base),
+      after = comparisons(updated, next);
     for (const g of [...s.grants]) {
       if (g.role === 'PLATFORM_ADMIN') continue;
       // Revoke the entire affected assignment, including history, on destructive restores.
       if ([...visible(s, g, base)].some((id) => fresh.get(id) !== old.get(id))) {
         invalidate(s, g.userId);
         if (actor) audit(s, actor, 'scope.retired', g.id);
-      } else if (!isDeepStrictEqual(comparable(s, g, base), comparable(updated, g, next))) {
+      } else if (!isDeepStrictEqual(before(g), after(g))) {
         g.versions.push(next.version);
       }
     }
+  }
   s.bindings = updated.bindings;
 }
 export function initialSecurity(snapshot: Snapshot) {

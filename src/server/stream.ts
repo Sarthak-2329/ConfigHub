@@ -1,9 +1,15 @@
+import { Operations } from '../operations.js';
 import type { Response } from 'express';
 import type { Store } from '../application/store.js';
 import type { Proof } from '../application/access.js';
 import { ConfigService } from '../application/config-service.js';
 
-type Client = { service: ConfigService; last: number; lease: ReturnType<typeof setTimeout> };
+type Client = {
+  id?: string;
+  service: ConfigService;
+  last: number;
+  lease: ReturnType<typeof setTimeout>;
+};
 export class VersionStream {
   private readonly clients = new Map<Response, Client>();
   private pollTimer?: ReturnType<typeof setInterval>;
@@ -11,7 +17,10 @@ export class VersionStream {
   private polling = false;
   private queued = false;
   private stopping = false;
-  constructor(private readonly store: Store) {}
+  constructor(
+    private readonly store: Store,
+    readonly ops = new Operations(),
+  ) {}
   connect(res: Response, proof: Proof) {
     if (this.stopping || res.destroyed || res.writableEnded) {
       res.end();
@@ -25,10 +34,14 @@ export class VersionStream {
     });
     const client: Client = {
       service: new ConfigService(this.store, proof),
+      id: this.ops.requestId,
       last: 0,
       lease: setTimeout(() => this.drop(res), 5000),
     };
     this.clients.set(res, client);
+    this.ops.streams.inc();
+    this.ops.events.inc({ event: 'connected' });
+    this.ops.log('info', 'sse_open');
     res.once('close', () => this.remove(res));
     res.once('error', () => this.drop(res));
     res.flushHeaders();
@@ -41,7 +54,12 @@ export class VersionStream {
     void this.refresh(res, client, () => this.store.latestVersion());
   }
   private remove(res: Response) {
-    clearTimeout(this.clients.get(res)?.lease);
+    const client = this.clients.get(res);
+    if (!client) return;
+    clearTimeout(client.lease);
+    this.ops.streams.dec();
+    this.ops.events.inc({ event: 'disconnected' });
+    this.ops.log('info', 'sse_close', {}, client.id);
     this.clients.delete(res);
     if (!this.clients.size) {
       clearInterval(this.pollTimer);
@@ -55,7 +73,11 @@ export class VersionStream {
   private write(res: Response, data: string) {
     if (!this.clients.has(res) || res.destroyed || res.writableEnded) return;
     try {
-      if (res.write(data)) return;
+      if (res.write(data)) {
+        if (data.startsWith('id:')) this.ops.events.inc({ event: 'notification' });
+        return;
+      }
+      this.ops.events.inc({ event: 'backpressure' });
     } catch {
       /* broken socket */
     }

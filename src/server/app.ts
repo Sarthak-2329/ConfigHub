@@ -1,3 +1,6 @@
+import { timed } from '../operations.js';
+import { isIP } from 'node:net';
+import type { ProxySettings } from './options.js';
 import { serialize, entityTag } from '../client/sdk/protocol.js';
 import { AccessError, allow, digest, authenticate, type Proof } from '../application/access.js';
 import { IdentityService } from '../application/identity.js';
@@ -15,7 +18,13 @@ function parseVersion(raw: unknown) {
   return version;
 }
 
-export function createApp(store: Store, stream = new VersionStream(store), demo = false) {
+export function createApp(
+  store: Store,
+  stream = new VersionStream(store),
+  demo = false,
+  proxy?: ProxySettings,
+) {
+  const ops = stream.ops;
   const app = express();
   const identity = new IdentityService(store);
   const secure = process.env.NODE_ENV === 'production';
@@ -23,6 +32,7 @@ export function createApp(store: Store, stream = new VersionStream(store), demo 
   const options = { httpOnly: true, sameSite: 'strict' as const, secure, path: '/' };
   const attempts = new Map<string, { count: number; until: number }>();
   app.disable('x-powered-by');
+  app.use(ops.middleware);
   app.use((_req, res, next) => {
     res.set({
       'Referrer-Policy': 'no-referrer',
@@ -37,9 +47,45 @@ export function createApp(store: Store, stream = new VersionStream(store), demo 
     next();
   });
   app.set('etag', false);
+  app.get('/livez', (_req, res) => res.json({ status: 'alive' }));
+  async function ready() {
+    if (ops.draining) return false;
+    try {
+      const available = store.ready ? await store.ready() : (await store.latestVersion()) > 0;
+      return available && !ops.draining;
+    } catch {
+      ops.log('error', 'readiness_failure');
+      return false;
+    }
+  }
+  app.get('/readyz', async (_req, res) => {
+    const ok = await ready();
+    res
+      .set('Cache-Control', 'no-store')
+      .status(ok ? 200 : 503)
+      .json({ status: ok ? 'ready' : 'unavailable' });
+  });
+  app.get('/metrics', ops.metrics);
+  app.use((req, res, next) => {
+    if (ops.draining) {
+      res.status(503).set('Connection', 'close').json({ message: 'Service draining' });
+      return;
+    }
+    if (
+      proxy &&
+      (req.get('x-confighub-proxy') !== proxy.secret ||
+        req.get('host') !== proxy.host ||
+        req.get('x-forwarded-proto') !== 'https')
+    ) {
+      res.status(403).end();
+      return;
+    }
+    next();
+  });
   app.use('/api', (req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'Cross-Origin-Resource-Policy': 'same-origin' });
-    if (!['127.0.0.1', 'localhost', '[::1]'].includes(req.hostname)) throw new AccessError(403);
+    if (!proxy && !['127.0.0.1', 'localhost', '[::1]'].includes(req.hostname))
+      throw new AccessError(403);
     const origin = req.get('origin');
     if (origin && !(origin === (secure ? 'https://' : 'http://') + req.get('host')))
       throw new AccessError(403);
@@ -48,12 +94,20 @@ export function createApp(store: Store, stream = new VersionStream(store), demo 
   });
   app.use(express.json({ limit: '256kb' }));
   app.get('/api/health', async (_req, res) => {
-    await store.latestVersion();
+    if (!(await ready())) {
+      res.status(503).json({ status: 'unavailable' });
+      return;
+    }
     res.json({ status: 'ok', demo });
   });
   app.post('/api/login', async (req, res) => {
     allow(req.get('x-confighub') === '1');
-    const ip = req.socket.remoteAddress ?? 'local';
+    const client = proxy ? req.get('x-confighub-ip') : req.socket.remoteAddress;
+    const ip = client && isIP(client) ? client : 'local';
+    if (attempts.size >= 4096) {
+      for (const [key, bucket] of attempts) if (bucket.until <= Date.now()) attempts.delete(key);
+      if (attempts.size >= 4096 && !attempts.has(ip)) throw new AccessError(429);
+    }
     let bucket = attempts.get(ip);
     if (!bucket || bucket.until <= Date.now()) {
       bucket = { count: 0, until: Date.now() + 60000 };
@@ -175,9 +229,11 @@ export function createApp(store: Store, stream = new VersionStream(store), demo 
   });
   app.post(['/api/changes/preview', '/api/rollback/:version/preview'], async (req, res) => {
     res.json(
-      await service(res).preview(
-        req.body,
-        req.params.version === undefined ? undefined : parseVersion(req.params.version),
+      await timed('preview', () =>
+        service(res).preview(
+          req.body,
+          req.params.version === undefined ? undefined : parseVersion(req.params.version),
+        ),
       ),
     );
   });
@@ -185,11 +241,29 @@ export function createApp(store: Store, stream = new VersionStream(store), demo 
     res.json(await service(res).rebase(req.body));
   });
   app.post(['/api/changes', '/api/changes/publish', '/api/rollback/:version'], async (req, res) => {
-    const revision = await service(res).publish(
-      req.body,
-      req.params.version === undefined ? undefined : parseVersion(req.params.version),
-      req.path.toLowerCase().replace(/\/$/, '') === '/api/changes/publish',
-    );
+    const revision = await ops
+      .track(
+        service(res).publish(
+          req.body,
+          req.params.version === undefined ? undefined : parseVersion(req.params.version),
+          req.path.toLowerCase().replace(/\/$/, '') === '/api/changes/publish',
+        ),
+      )
+      .catch((err: unknown) => {
+        const outcome =
+          err instanceof DomainError
+            ? err.kind === 'conflict'
+              ? 'conflict'
+              : 'rejected'
+            : err instanceof AccessError
+              ? 'denied'
+              : 'error';
+        ops.publications.inc({ outcome });
+        ops.log(outcome === 'error' ? 'error' : 'warn', 'publication', { outcome });
+        throw err;
+      });
+    ops.publications.inc({ outcome: 'committed' });
+    ops.log('info', 'publication', { outcome: 'committed' });
     stream.publish(revision.version);
     res.status(201).json(revision);
   });
@@ -236,14 +310,14 @@ export function createApp(store: Store, stream = new VersionStream(store), demo 
           return;
         }
       }
-      const code =
+      const sqlState =
         err instanceof Error &&
         'code' in err &&
         typeof err.code === 'string' &&
         /^[0-9A-Z]{5}$/.test(err.code)
           ? err.code
-          : 'unknown';
-      console.error('ConfigHub request failed', code);
+          : undefined;
+      ops.log('error', 'request_failure', { sqlState });
       res.status(500).json({ message: 'Unexpected server error' });
     },
   );

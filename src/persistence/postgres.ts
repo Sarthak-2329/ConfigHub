@@ -13,7 +13,8 @@ import {
   type Store,
 } from '../application/store.js';
 import { transaction } from './transaction.js';
-import { migrate, verify } from './migrations.js';
+import { timed, type Operations } from '../operations.js';
+import { migrate, verify, readinessProbe } from './migrations.js';
 import { writeState, appendHistory } from './state.js';
 import * as sql from './queries.js';
 
@@ -46,9 +47,19 @@ function sections(db: Pool | PoolClient) {
 }
 export class PostgresStore implements Store {
   private readonly pool: Pool;
-  constructor(connectionString: string) {
-    this.pool = new Pool({ connectionString, connectionTimeoutMillis: 5000 });
-    this.pool.on('error', () => console.error('Idle PostgreSQL connection failed'));
+  readonly ready: () => Promise<boolean>;
+  constructor(connectionString: string, ops?: Operations, max = 10) {
+    this.pool = new Pool({
+      connectionString,
+      max,
+      connectionTimeoutMillis: 3000,
+      ...(ops && { statement_timeout: 15000 }),
+      keepAlive: true,
+      application_name: 'confighub-' + (ops?.instance ?? 'local'),
+    });
+    this.ready = readinessProbe(this.pool);
+    ops?.attach(this.pool);
+    this.pool.on('error', () => ops?.log('error', 'idle_connection_failure'));
   }
   init() {
     return migrate(this.pool);
@@ -128,34 +139,39 @@ export class PostgresStore implements Store {
   async commit(proposal: Revision | BuildRevision, expected?: number) {
     // Take ownership of direct store submissions before yielding to the pool.
     const candidate = typeof proposal === 'function' ? proposal : structuredClone(proposal);
-    return transaction(this.pool, async (client) => {
-      const head = await client.query<{ version: number }>(sql.lockHead);
-      const version = head.rows[0].version;
-      if (expected !== undefined) checkExpected(version, expected);
-      const before = await loadSecurity(client);
-      const security = structuredClone(before);
-      // A separate statement sees the committed state of any writer we waited for.
-      const base = (await client.query<Revision>(sql.current)).rows[0].snapshot;
-      const revision =
-        typeof candidate === 'function'
-          ? await candidate(immutable(base), (version) => readRevision(client, version), security)
-          : candidate;
-      checkAppend(revision, version);
-      if (typeof candidate !== 'function') {
-        allow(!before.users.length);
-        evolve(security, base, revision.snapshot);
-      }
-      await writeState(client, revision.snapshot, base);
-      await appendHistory(client, revision);
-      await saveSecurity(client, before, security);
-      const root = revision.snapshot.tenants.find((t) => t.parentId === null)!;
-      const advanced = await client.query(
-        'UPDATE config_head SET version=$1,root_id=$2 WHERE singleton AND version=$3',
-        [revision.version, root.id, version],
-      );
-      if (advanced.rowCount !== 1) throw new Error('Failed to advance workspace head');
-      return revision;
-    });
+    return timed('publication_transaction', () =>
+      transaction(this.pool, async (client) => {
+        const head = await timed('head_query', () =>
+          client.query<{ version: number }>(sql.lockHead),
+        );
+        const version = head.rows[0].version;
+        if (expected !== undefined) checkExpected(version, expected);
+        const before = await timed('load_security', () => loadSecurity(client));
+        const security = structuredClone(before);
+        // A separate statement sees the committed state of any writer we waited for.
+        const base = (await timed('load_base', () => client.query<Revision>(sql.current))).rows[0]
+          .snapshot;
+        const revision =
+          typeof candidate === 'function'
+            ? await candidate(immutable(base), (version) => readRevision(client, version), security)
+            : candidate;
+        checkAppend(revision, version);
+        if (typeof candidate !== 'function') {
+          allow(!before.users.length);
+          evolve(security, base, revision.snapshot);
+        }
+        await timed('write_projection', () => writeState(client, revision.snapshot, base));
+        await appendHistory(client, revision);
+        await saveSecurity(client, before, security);
+        const root = revision.snapshot.tenants.find((t) => t.parentId === null)!;
+        const advanced = await client.query(
+          'UPDATE config_head SET version=$1,root_id=$2 WHERE singleton AND version=$3',
+          [revision.version, root.id, version],
+        );
+        if (advanced.rowCount !== 1) throw new Error('Failed to advance workspace head');
+        return revision;
+      }),
+    );
   }
   async close() {
     await this.pool.end();

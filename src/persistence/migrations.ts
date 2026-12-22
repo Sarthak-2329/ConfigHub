@@ -9,7 +9,7 @@ import { appendHistory, writeState } from './state.js';
 import { current, revisionAt } from './queries.js';
 import { transaction } from './transaction.js';
 
-function validateRevision(value: unknown, expected: number): asserts value is Revision {
+export function validateRevision(value: unknown, expected: number): asserts value is Revision {
   fields(value, ['version', 'parentVersion', 'reason', 'author', 'timestamp', 'snapshot']);
   if (
     value.version !== expected ||
@@ -116,6 +116,21 @@ type Applied = { version: number; name: string; checksum: string; imported_throu
 function source(file: string) {
   const sql = readFileSync('migrations/' + file, 'utf8').replaceAll('\r\n', '\n');
   return { sql, checksum: createHash('sha256').update(sql).digest('hex') };
+}
+
+// Lighter than the full startup and recovery checks.
+export function readinessProbe(pool: Pool) {
+  const expected = migrations.map(({ file, version }) => ({
+    version,
+    name: file,
+    checksum: source(file).checksum,
+  }));
+  return async () => {
+    const { rows } = await pool.query<Applied>(`SELECT m.version,m.name,m.checksum
+      FROM config_migration m CROSS JOIN config_head h JOIN config_history r ON r.version=h.version
+      WHERE h.singleton AND to_regclass('config_credential') IS NOT NULL AND to_regclass('config_scope_revision') IS NOT NULL ORDER BY m.version`);
+    return isDeepStrictEqual(rows, expected);
+  };
 }
 
 async function ledger(client: PoolClient) {

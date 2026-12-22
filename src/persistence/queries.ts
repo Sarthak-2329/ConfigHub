@@ -6,6 +6,7 @@ const metadata = `
 
 export const history = `SELECT ${metadata} FROM config_history h ORDER BY h.version DESC`;
 export const revisionAt = `SELECT ${metadata}, h.snapshot FROM config_history h WHERE h.version = $1`;
+export const archivePage = `SELECT ${metadata}, h.snapshot FROM config_history h WHERE h.version > $1 ORDER BY h.version LIMIT 50`;
 export const latest = 'SELECT version::float8 AS version FROM config_head WHERE singleton';
 export const lockHead = latest + ' FOR UPDATE';
 

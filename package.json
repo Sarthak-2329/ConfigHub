@@ -4,6 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "deploy:smoke": "npm run build:sdk && node deploy/smoke.mjs",
+    "deploy:faults": "npm run build:sdk && node deploy/smoke.mjs --faults",
+    "ops:load": "node --import tsx scripts/ops/load.ts",
+    "ops:faults": "node --import tsx scripts/ops/faults.ts",
+    "ops:recovery": "node --import tsx scripts/ops/recovery.ts",
+    "db:verify-archive": "node --import tsx src/persistence/cli.ts verify-archive",
+    "deploy:env": "node deploy/generate.mjs",
+    "deploy:up": "docker compose --project-name confighub-local --env-file .env.deploy -f compose.deploy.yaml build migrate && docker compose --project-name confighub-local --env-file .env.deploy -f compose.deploy.yaml up -d --no-build --wait",
+    "deploy:down": "docker compose --project-name confighub-local --env-file .env.deploy -f compose.deploy.yaml down",
     "dev": "node --watch --import tsx src/dev.ts",
     "demo": "node --import tsx src/dev.ts --demo",
     "server": "node --import tsx src/server/index.ts",
@@ -22,6 +31,7 @@
     "db:explain": "node --import tsx scripts/explain.ts"
   },
   "dependencies": {
+    "@prometheus-io/client": "^0.16.1",
     "express": "^5.1.0",
     "pg": "^8.13.1",
     "react": "^19.0.0",
@@ -33,12 +43,12 @@
     "@types/pg": "^8.11.10",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/supertest": "^6.0.2",
+    "supertest": "^7.0.0",
     "tsx": "^4.19.3",
     "typescript": "^5.7.3",
     "vite": "^6.1.0",
-    "vitest": "^3.0.7",
-    "supertest": "^7.0.0",
-    "@types/supertest": "^6.0.2"
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=22.12.0"

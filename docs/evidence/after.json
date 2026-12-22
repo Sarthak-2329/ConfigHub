@@ -1,0 +1,1430 @@
+{
+  "machine": {
+    "platform": "win32",
+    "os": "10.0.26300",
+    "node": "v26.3.0",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12500H",
+    "logical": 16,
+    "ramGiB": 15.692,
+    "rounds": 12,
+    "repeats": 2
+  },
+  "runs": [
+    {
+      "tenants": 15,
+      "fan": 3,
+      "definitions": 8,
+      "overrides": 12,
+      "grants": 4,
+      "history": 10,
+      "width": 1,
+      "streams": 2,
+      "depth": 3,
+      "instances": 1,
+      "repeat": 1,
+      "firstReadMs": 17.797,
+      "seconds": 0.682,
+      "rps": 352.025,
+      "success": 228,
+      "successPerSec": 334.424,
+      "conflicts": 12,
+      "errors": 0,
+      "ms": {
+        "n": 240,
+        "p50": 10.36,
+        "p95": 17.922,
+        "p99": 23.186
+      },
+      "byRoute": {
+        "effective": {
+          "n": 48,
+          "p50": 10.496,
+          "p95": 14.9,
+          "p99": 15.589
+        },
+        "conditional": {
+          "n": 48,
+          "p50": 10.595,
+          "p95": 13.652,
+          "p99": 16.02
+        },
+        "archive": {
+          "n": 36,
+          "p50": 9.46,
+          "p95": 11.542,
+          "p99": 12.01
+        },
+        "scoped": {
+          "n": 36,
+          "p50": 9.956,
+          "p95": 12.171,
+          "p99": 12.541
+        },
+        "filtered": {
+          "n": 24,
+          "p50": 9.422,
+          "p95": 11.304,
+          "p99": 11.62
+        },
+        "preview": {
+          "n": 24,
+          "p50": 10.84,
+          "p95": 12.73,
+          "p99": 13.372
+        },
+        "publish": {
+          "n": 24,
+          "p50": 17.922,
+          "p95": 23.604,
+          "p99": 24.244
+        }
+      },
+      "catchupMs": 43.233,
+      "phases": {
+        "head_query": {
+          "n": 24,
+          "meanMs": 5.568
+        },
+        "publication_transaction": {
+          "n": 24,
+          "meanMs": 12.881
+        },
+        "load_base": {
+          "n": 24,
+          "meanMs": 1.276
+        },
+        "load_security": {
+          "n": 24,
+          "meanMs": 2.018
+        },
+        "impact": {
+          "n": 36,
+          "meanMs": 0.201
+        },
+        "review_token": {
+          "n": 36,
+          "meanMs": 0.146
+        },
+        "grant_evolution": {
+          "n": 12,
+          "meanMs": 0.465
+        },
+        "write_projection": {
+          "n": 12,
+          "meanMs": 1.832
+        },
+        "preview": {
+          "n": 24,
+          "meanMs": 5.649
+        }
+      },
+      "reviseMs": 20.649,
+      "cpuSeconds": 0.562,
+      "peakRssMiB": 99.059,
+      "samples": 24,
+      "blocked": 1,
+      "maxBusy": 6,
+      "maxWaiting": 0,
+      "pg": "15.4",
+      "bytes": 106496
+    },
+    {
+      "tenants": 15,
+      "fan": 3,
+      "definitions": 8,
+      "overrides": 12,
+      "grants": 4,
+      "history": 10,
+      "width": 1,
+      "streams": 2,
+      "depth": 3,
+      "instances": 2,
+      "repeat": 1,
+      "firstReadMs": 12.701,
+      "seconds": 0.591,
+      "rps": 406.325,
+      "success": 228,
+      "successPerSec": 386.009,
+      "conflicts": 12,
+      "errors": 0,
+      "ms": {
+        "n": 240,
+        "p50": 7.741,
+        "p95": 16.725,
+        "p99": 20.904
+      },
+      "byRoute": {
+        "effective": {
+          "n": 48,
+          "p50": 8.054,
+          "p95": 11.06,
+          "p99": 12.907
+        },
+        "conditional": {
+          "n": 48,
+          "p50": 8.28,
+          "p95": 10.833,
+          "p99": 12.136
+        },
+        "scoped": {
+          "n": 36,
+          "p50": 7.196,
+          "p95": 8.991,
+          "p99": 9.035
+        },
+        "archive": {
+          "n": 36,
+          "p50": 6.767,
+          "p95": 8.297,
+          "p99": 8.532
+        },
+        "filtered": {
+          "n": 24,
+          "p50": 6.734,
+          "p95": 8.16,
+          "p99": 8.613
+        },
+        "preview": {
+          "n": 24,
+          "p50": 7.907,
+          "p95": 10.052,
+          "p99": 10.636
+        },
+        "publish": {
+          "n": 24,
+          "p50": 16.725,
+          "p95": 22.068,
+          "p99": 25.683
+        }
+      },
+      "catchupMs": 2006.61,
+      "phases": {
+        "head_query": {
+          "n": 24,
+          "meanMs": 5.231
+        },
+        "publication_transaction": {
+          "n": 24,
+          "meanMs": 12.529
+        },
+        "load_base": {
+          "n": 24,
+          "meanMs": 1.265
+        },
+        "load_security": {
+          "n": 24,
+          "meanMs": 2.01
+        },
+        "impact": {
+          "n": 36,
+          "meanMs": 0.249
+        },
+        "review_token": {
+          "n": 36,
+          "meanMs": 0.173
+        },
+        "grant_evolution": {
+          "n": 12,
+          "meanMs": 0.6
+        },
+        "write_projection": {
+          "n": 12,
+          "meanMs": 1.61
+        },
+        "preview": {
+          "n": 24,
+          "meanMs": 4.124
+        }
+      },
+      "reviseMs": 18.509,
+      "cpuSeconds": 0.751,
+      "peakRssMiB": 167.137,
+      "samples": 24,
+      "blocked": 1,
+      "maxBusy": 3,
+      "maxWaiting": 0,
+      "pg": "15.4",
+      "bytes": 90112
+    },
+    {
+      "tenants": 105,
+      "fan": 4,
+      "definitions": 15,
+      "overrides": 100,
+      "grants": 8,
+      "history": 30,
+      "width": 5,
+      "streams": 8,
+      "depth": 4,
+      "instances": 1,
+      "repeat": 1,
+      "firstReadMs": 21.201,
+      "seconds": 1.166,
+      "rps": 205.821,
+      "success": 228,
+      "successPerSec": 195.53,
+      "conflicts": 12,
+      "errors": 0,
+      "ms": {
+        "n": 240,
+        "p50": 18.757,
+        "p95": 31.101,
+        "p99": 38.173
+      },
+      "byRoute": {
+        "effective": {
+          "n": 48,
+          "p50": 17.686,
+          "p95": 21.08,
+          "p99": 22.936
+        },
+        "conditional": {
+          "n": 48,
+          "p50": 18.449,
+          "p95": 22.14,
+          "p99": 22.474
+        },
+        "scoped": {
+          "n": 36,
+          "p50": 18.432,
+          "p95": 21.603,
+          "p99": 22.109
+        },
+        "archive": {
+          "n": 36,
+          "p50": 17.698,
+          "p95": 24.183,
+          "p99": 24.185
+        },
+        "filtered": {
+          "n": 24,
+          "p50": 17.531,
+          "p95": 23.239,
+          "p99": 27.012
+        },
+        "preview": {
+          "n": 24,
+          "p50": 19.418,
+          "p95": 26.307,
+          "p99": 26.756
+        },
+        "publish": {
+          "n": 24,
+          "p50": 31.101,
+          "p95": 40.488,
+          "p99": 44.112
+        }
+      },
+      "catchupMs": 82.791,
+      "phases": {
+        "head_query": {
+          "n": 24,
+          "meanMs": 10.608
+        },
+        "publication_transaction": {
+          "n": 24,
+          "meanMs": 25.727
+        },
+        "load_base": {
+          "n": 24,
+          "meanMs": 3.72
+        },
+        "load_security": {
+          "n": 24,
+          "meanMs": 3.199
+        },
+        "impact": {
+          "n": 36,
+          "meanMs": 0.815
+        },
+        "review_token": {
+          "n": 36,
+          "meanMs": 0.529
+        },
+        "grant_evolution": {
+          "n": 12,
+          "meanMs": 3.31
+        },
+        "write_projection": {
+          "n": 12,
+          "meanMs": 2.551
+        },
+        "preview": {
+          "n": 24,
+          "meanMs": 11.661
+        }
+      },
+      "reviseMs": 37.036,
+      "cpuSeconds": 1.141,
+      "peakRssMiB": 140.965,
+      "samples": 24,
+      "blocked": 11,
+      "maxBusy": 9,
+      "maxWaiting": 0,
+      "pg": "15.4",
+      "bytes": 204800
+    },
+    {
+      "tenants": 105,
+      "fan": 4,
+      "definitions": 15,
+      "overrides": 100,
+      "grants": 8,
+      "history": 30,
+      "width": 5,
+      "streams": 8,
+      "depth": 4,
+      "instances": 2,
+      "repeat": 1,
+      "firstReadMs": 16.354,
+      "seconds": 0.949,
+      "rps": 252.976,
+      "success": 228,
+      "successPerSec": 240.328,
+      "conflicts": 12,
+      "errors": 0,
+      "ms": {
+        "n": 240,
+        "p50": 12.813,
+        "p95": 30.466,
+        "p99": 37.324
+      },
+      "byRoute": {
+        "effective": {
+          "n": 48,
+          "p50": 12.409,
+          "p95": 19.198,
+          "p99": 20.959
+        },
+        "conditional": {
+          "n": 48,
+          "p50": 13.281,
+          "p95": 17.005,
+          "p99": 18.158
+        },
+        "archive": {
+          "n": 36,
+          "p50": 11.337,
+          "p95": 14.579,
+          "p99": 17.735
+        },
+        "scoped": {
+          "n": 36,
+          "p50": 13.14,
+          "p95": 15.795,
+          "p99": 16.026
+        },
+        "filtered": {
+          "n": 24,
+          "p50": 10.912,
+          "p95": 15.167,
+          "p99": 17.45
+        },
+        "preview": {
+          "n": 24,
+          "p50": 13.615,
+          "p95": 15.169,
+          "p99": 17.229
+        },
+        "publish": {
+          "n": 24,
+          "p50": 30.466,
+          "p95": 37.554,
+          "p99": 39.665
+        }
+      },
+      "catchupMs": 1940.203,
+      "phases": {
+        "head_query": {
+          "n": 24,
+          "meanMs": 11.057
+        },
+        "publication_transaction": {
+          "n": 24,
+          "meanMs": 25.13
+        },
+        "load_base": {
+          "n": 24,
+          "meanMs": 2.271
+        },
+        "load_security": {
+          "n": 24,
+          "meanMs": 3.071
+        },
+        "impact": {
+          "n": 36,
+          "meanMs": 0.972
+        },
+        "review_token": {
+          "n": 36,
+          "meanMs": 0.626
+        },
+        "grant_evolution": {
+          "n": 12,
+          "meanMs": 3.805
+        },
+        "write_projection": {
+          "n": 12,
+          "meanMs": 2.879
+        },
+        "preview": {
+          "n": 24,
+          "meanMs": 7.766
+        }
+      },
+      "reviseMs": 44.307,
+      "cpuSeconds": 1.328,
+      "peakRssMiB": 213.461,
+      "samples": 24,
+      "blocked": 10,
+      "maxBusy": 8,
+      "maxWaiting": 0,
+      "pg": "15.4",
+      "bytes": 196608
+    },
+    {
+      "tenants": 405,
+      "fan": 3,
+      "definitions": 25,
+      "overrides": 400,
+      "grants": 14,
+      "history": 60,
+      "width": 15,
+      "streams": 16,
+      "depth": 6,
+      "instances": 1,
+      "repeat": 1,
+      "firstReadMs": 25.384,
+      "seconds": 3.582,
+      "rps": 66.998,
+      "success": 228,
+      "successPerSec": 63.648,
+      "conflicts": 12,
+      "errors": 0,
+      "ms": {
+        "n": 240,
+        "p50": 59.077,
+        "p95": 94.326,
+        "p99": 116.032
+      },
+      "byRoute": {
+        "effective": {
+          "n": 48,
+          "p50": 57.258,
+          "p95": 76.022,
+          "p99": 115.733
+        },
+        "conditional": {
+          "n": 48,
+          "p50": 64.612,
+          "p95": 83.965,
+          "p99": 117.642
+        },
+        "scoped": {
+          "n": 36,
+          "p50": 51.481,
+          "p95": 84.169,
+          "p99": 84.415
+        },
+        "archive": {
+          "n": 36,
+          "p50": 55.477,
+          "p95": 74.65,
+          "p99": 83.389
+        },
+        "filtered": {
+          "n": 24,
+          "p50": 56.346,
+          "p95": 74.489,
+          "p99": 78.646
+        },
+        "preview": {
+          "n": 24,
+          "p50": 60.305,
+          "p95": 73.302,
+          "p99": 78.81
+        },
+        "publish": {
+          "n": 24,
+          "p50": 80.217,
+          "p95": 111.139,
+          "p99": 117.134
+        }
+      },
+      "catchupMs": 114.56,
+      "phases": {
+        "head_query": {
+          "n": 24,
+          "meanMs": 29.857
+        },
+        "publication_transaction": {
+          "n": 24,
+          "meanMs": 75.003
+        },
+        "load_base": {
+          "n": 24,
+          "meanMs": 12.057
+        },
+        "load_security": {
+          "n": 24,
+          "meanMs": 9.006
+        },
+        "impact": {
+          "n": 36,
+          "meanMs": 3.107
+        },
+        "review_token": {
+          "n": 36,
+          "meanMs": 2.311
+        },
+        "grant_evolution": {
+          "n": 12,
+          "meanMs": 23.936
+        },
+        "write_projection": {
+          "n": 12,
+          "meanMs": 3.89
+        },
+        "preview": {
+          "n": 24,
+          "meanMs": 38.059
+        }
+      },
+      "reviseMs": 119.816,
+      "cpuSeconds": 3.578,
+      "peakRssMiB": 177.641,
+      "samples": 24,
+      "blocked": 12,
+      "maxBusy": 10,
+      "maxWaiting": 3,
+      "pg": "15.4",
+      "bytes": 729088
+    },
+    {
+      "tenants": 405,
+      "fan": 3,
+      "definitions": 25,
+      "overrides": 400,
+      "grants": 14,
+      "history": 60,
+      "width": 15,
+      "streams": 16,
+      "depth": 6,
+      "instances": 2,
+      "repeat": 1,
+      "firstReadMs": 26.435,
+      "seconds": 2.084,
+      "rps": 115.172,
+      "success": 228,
+      "successPerSec": 109.414,
+      "conflicts": 12,
+      "errors": 0,
+      "ms": {
+        "n": 240,
+        "p50": 25.702,
+        "p95": 68.629,
+        "p99": 85.129
+      },
+      "byRoute": {
+        "effective": {
+          "n": 48,
+          "p50": 20.829,
+          "p95": 52.805,
+          "p99": 67.248
+        },
+        "conditional": {
+          "n": 48,
+          "p50": 22.479,
+          "p95": 35.713,
+          "p99": 66.157
+        },
+        "scoped": {
+          "n": 36,
+          "p50": 29.078,
+          "p95": 37.374,
+          "p99": 37.492
+        },
+        "archive": {
+          "n": 36,
+          "p50": 25.026,
+          "p95": 41.442,
+          "p99": 54.573
+        },
+        "filtered": {
+          "n": 24,
+          "p50": 24.075,
+          "p95": 39.402,
+          "p99": 53.892
+        },
+        "preview": {
+          "n": 24,
+          "p50": 31.855,
+          "p95": 40.372,
+          "p99": 53.28
+        },
+        "publish": {
+          "n": 24,
+          "p50": 68.629,
+          "p95": 86.383,
+          "p99": 87.219
+        }
+      },
+      "catchupMs": 1688.756,
+      "phases": {
+        "head_query": {
+          "n": 24,
+          "meanMs": 26.825
+        },
+        "publication_transaction": {
+          "n": 24,
+          "meanMs": 60.033
+        },
+        "load_base": {
+          "n": 24,
+          "meanMs": 5.155
+        },
+        "load_security": {
+          "n": 24,
+          "meanMs": 6.108
+        },
+        "impact": {
+          "n": 36,
+          "meanMs": 3.153
+        },
+        "review_token": {
+          "n": 36,
+          "meanMs": 2.23
+        },
+        "grant_evolution": {
+          "n": 12,
+          "meanMs": 22.485
+        },
+        "write_projection": {
+          "n": 12,
+          "meanMs": 3.396
+        },
+        "preview": {
+          "n": 24,
+          "meanMs": 20.965
+        }
+      },
+      "reviseMs": 126.3,
+      "cpuSeconds": 2.922,
+      "peakRssMiB": 323.988,
+      "samples": 24,
+      "blocked": 11,
+      "maxBusy": 10,
+      "maxWaiting": 5,
+      "pg": "15.4",
+      "bytes": 729088
+    },
+    {
+      "tenants": 15,
+      "fan": 3,
+      "definitions": 8,
+      "overrides": 12,
+      "grants": 4,
+      "history": 10,
+      "width": 1,
+      "streams": 2,
+      "depth": 3,
+      "instances": 2,
+      "repeat": 2,
+      "firstReadMs": 16.689,
+      "seconds": 0.633,
+      "rps": 379.017,
+      "success": 228,
+      "successPerSec": 360.066,
+      "conflicts": 12,
+      "errors": 0,
+      "ms": {
+        "n": 240,
+        "p50": 7.566,
+        "p95": 16.486,
+        "p99": 22.631
+      },
+      "byRoute": {
+        "effective": {
+          "n": 48,
+          "p50": 7.924,
+          "p95": 10.367,
+          "p99": 11.074
+        },
+        "conditional": {
+          "n": 48,
+          "p50": 7.856,
+          "p95": 11.005,
+          "p99": 57.754
+        },
+        "scoped": {
+          "n": 36,
+          "p50": 6.899,
+          "p95": 10.257,
+          "p99": 11.128
+        },
+        "archive": {
+          "n": 36,
+          "p50": 6.252,
+          "p95": 7.588,
+          "p99": 7.601
+        },
+        "filtered": {
+          "n": 24,
+          "p50": 6.163,
+          "p95": 8.228,
+          "p99": 8.304
+        },
+        "preview": {
+          "n": 24,
+          "p50": 7.793,
+          "p95": 8.827,
+          "p99": 8.981
+        },
+        "publish": {
+          "n": 24,
+          "p50": 16.113,
+          "p95": 22.631,
+          "p99": 23.059
+        }
+      },
+      "catchupMs": 2005.515,
+      "phases": {
+        "head_query": {
+          "n": 24,
+          "meanMs": 5.249
+        },
+        "publication_transaction": {
+          "n": 24,
+          "meanMs": 12.313
+        },
+        "load_base": {
+          "n": 24,
+          "meanMs": 1.215
+        },
+        "load_security": {
+          "n": 24,
+          "meanMs": 1.88
+        },
+        "impact": {
+          "n": 36,
+          "meanMs": 0.269
+        },
+        "review_token": {
+          "n": 36,
+          "meanMs": 0.187
+        },
+        "grant_evolution": {
+          "n": 12,
+          "meanMs": 0.58
+        },
+        "write_projection": {
+          "n": 12,
+          "meanMs": 1.465
+        },
+        "preview": {
+          "n": 24,
+          "meanMs": 4.125
+        }
+      },
+      "reviseMs": 16.085,
+      "cpuSeconds": 0.952,
+      "peakRssMiB": 167.402,
+      "samples": 24,
+      "blocked": 0,
+      "maxBusy": 4,
+      "maxWaiting": 0,
+      "pg": "15.4",
+      "bytes": 106496
+    },
+    {
+      "tenants": 15,
+      "fan": 3,
+      "definitions": 8,
+      "overrides": 12,
+      "grants": 4,
+      "history": 10,
+      "width": 1,
+      "streams": 2,
+      "depth": 3,
+      "instances": 1,
+      "repeat": 2,
+      "firstReadMs": 20.489,
+      "seconds": 0.684,
+      "rps": 351.05,
+      "success": 228,
+      "successPerSec": 333.498,
+      "conflicts": 12,
+      "errors": 0,
+      "ms": {
+        "n": 240,
+        "p50": 10.798,
+        "p95": 17.079,
+        "p99": 22.528
+      },
+      "byRoute": {
+        "effective": {
+          "n": 48,
+          "p50": 11.09,
+          "p95": 13.947,
+          "p99": 14.433
+        },
+        "conditional": {
+          "n": 48,
+          "p50": 11.12,
+          "p95": 14.243,
+          "p99": 15.153
+        },
+        "archive": {
+          "n": 36,
+          "p50": 8.792,
+          "p95": 11.799,
+          "p99": 12.028
+        },
+        "scoped": {
+          "n": 36,
+          "p50": 9.391,
+          "p95": 11.662,
+          "p99": 11.986
+        },
+        "filtered": {
+          "n": 24,
+          "p50": 9.531,
+          "p95": 13.801,
+          "p99": 14.879
+        },
+        "preview": {
+          "n": 24,
+          "p50": 11.291,
+          "p95": 14.213,
+          "p99": 14.909
+        },
+        "publish": {
+          "n": 24,
+          "p50": 17.079,
+          "p95": 24.508,
+          "p99": 26.073
+        }
+      },
+      "catchupMs": 56.572,
+      "phases": {
+        "head_query": {
+          "n": 24,
+          "meanMs": 5.843
+        },
+        "publication_transaction": {
+          "n": 24,
+          "meanMs": 13.366
+        },
+        "load_base": {
+          "n": 24,
+          "meanMs": 1.25
+        },
+        "load_security": {
+          "n": 24,
+          "meanMs": 1.958
+        },
+        "impact": {
+          "n": 36,
+          "meanMs": 0.237
+        },
+        "review_token": {
+          "n": 36,
+          "meanMs": 0.191
+        },
+        "grant_evolution": {
+          "n": 12,
+          "meanMs": 0.464
+        },
+        "write_projection": {
+          "n": 12,
+          "meanMs": 2.038
+        },
+        "preview": {
+          "n": 24,
+          "meanMs": 6.51
+        }
+      },
+      "reviseMs": 18.992,
+      "cpuSeconds": 0.703,
+      "peakRssMiB": 98.254,
+      "samples": 24,
+      "blocked": 1,
+      "maxBusy": 6,
+      "maxWaiting": 0,
+      "pg": "15.4",
+      "bytes": 90112
+    },
+    {
+      "tenants": 105,
+      "fan": 4,
+      "definitions": 15,
+      "overrides": 100,
+      "grants": 8,
+      "history": 30,
+      "width": 5,
+      "streams": 8,
+      "depth": 4,
+      "instances": 2,
+      "repeat": 2,
+      "firstReadMs": 19.238,
+      "seconds": 0.948,
+      "rps": 253.047,
+      "success": 228,
+      "successPerSec": 240.395,
+      "conflicts": 12,
+      "errors": 0,
+      "ms": {
+        "n": 240,
+        "p50": 12.627,
+        "p95": 29.347,
+        "p99": 40.49
+      },
+      "byRoute": {
+        "effective": {
+          "n": 48,
+          "p50": 11.858,
+          "p95": 17.108,
+          "p99": 21.195
+        },
+        "conditional": {
+          "n": 48,
+          "p50": 12.626,
+          "p95": 16.575,
+          "p99": 19.578
+        },
+        "archive": {
+          "n": 36,
+          "p50": 11.455,
+          "p95": 15.028,
+          "p99": 15.16
+        },
+        "scoped": {
+          "n": 36,
+          "p50": 12.869,
+          "p95": 15.046,
+          "p99": 15.224
+        },
+        "filtered": {
+          "n": 24,
+          "p50": 10.819,
+          "p95": 14.063,
+          "p99": 14.395
+        },
+        "preview": {
+          "n": 24,
+          "p50": 13.789,
+          "p95": 15.655,
+          "p99": 15.964
+        },
+        "publish": {
+          "n": 24,
+          "p50": 29.347,
+          "p95": 41.204,
+          "p99": 41.352
+        }
+      },
+      "catchupMs": 1921.647,
+      "phases": {
+        "head_query": {
+          "n": 24,
+          "meanMs": 10.809
+        },
+        "publication_transaction": {
+          "n": 24,
+          "meanMs": 24.704
+        },
+        "load_base": {
+          "n": 24,
+          "meanMs": 2.23
+        },
+        "load_security": {
+          "n": 24,
+          "meanMs": 3.058
+        },
+        "impact": {
+          "n": 36,
+          "meanMs": 1.009
+        },
+        "review_token": {
+          "n": 36,
+          "meanMs": 0.618
+        },
+        "grant_evolution": {
+          "n": 12,
+          "meanMs": 4.044
+        },
+        "write_projection": {
+          "n": 12,
+          "meanMs": 2.606
+        },
+        "preview": {
+          "n": 24,
+          "meanMs": 7.86
+        }
+      },
+      "reviseMs": 48.29,
+      "cpuSeconds": 1.36,
+      "peakRssMiB": 211.25,
+      "samples": 24,
+      "blocked": 9,
+      "maxBusy": 7,
+      "maxWaiting": 0,
+      "pg": "15.4",
+      "bytes": 204800
+    },
+    {
+      "tenants": 105,
+      "fan": 4,
+      "definitions": 15,
+      "overrides": 100,
+      "grants": 8,
+      "history": 30,
+      "width": 5,
+      "streams": 8,
+      "depth": 4,
+      "instances": 1,
+      "repeat": 2,
+      "firstReadMs": 18.945,
+      "seconds": 1.213,
+      "rps": 197.933,
+      "success": 228,
+      "successPerSec": 188.037,
+      "conflicts": 12,
+      "errors": 0,
+      "ms": {
+        "n": 240,
+        "p50": 19.066,
+        "p95": 32.595,
+        "p99": 42.23
+      },
+      "byRoute": {
+        "effective": {
+          "n": 48,
+          "p50": 17.673,
+          "p95": 21.116,
+          "p99": 22.334
+        },
+        "conditional": {
+          "n": 48,
+          "p50": 18.658,
+          "p95": 22.27,
+          "p99": 25.277
+        },
+        "archive": {
+          "n": 36,
+          "p50": 18.609,
+          "p95": 22.174,
+          "p99": 22.696
+        },
+        "scoped": {
+          "n": 36,
+          "p50": 18.826,
+          "p95": 23.639,
+          "p99": 24.14
+        },
+        "filtered": {
+          "n": 24,
+          "p50": 18.954,
+          "p95": 22.153,
+          "p99": 22.451
+        },
+        "preview": {
+          "n": 24,
+          "p50": 20.533,
+          "p95": 24.082,
+          "p99": 24.464
+        },
+        "publish": {
+          "n": 24,
+          "p50": 32.595,
+          "p95": 42.761,
+          "p99": 49.002
+        }
+      },
+      "catchupMs": 79.478,
+      "phases": {
+        "head_query": {
+          "n": 24,
+          "meanMs": 11.279
+        },
+        "publication_transaction": {
+          "n": 24,
+          "meanMs": 27.403
+        },
+        "load_base": {
+          "n": 24,
+          "meanMs": 3.657
+        },
+        "load_security": {
+          "n": 24,
+          "meanMs": 3.526
+        },
+        "impact": {
+          "n": 36,
+          "meanMs": 0.926
+        },
+        "review_token": {
+          "n": 36,
+          "meanMs": 0.533
+        },
+        "grant_evolution": {
+          "n": 12,
+          "meanMs": 3.543
+        },
+        "write_projection": {
+          "n": 12,
+          "meanMs": 3.035
+        },
+        "preview": {
+          "n": 24,
+          "meanMs": 12.122
+        }
+      },
+      "reviseMs": 45.913,
+      "cpuSeconds": 1.108,
+      "peakRssMiB": 141.547,
+      "samples": 24,
+      "blocked": 10,
+      "maxBusy": 9,
+      "maxWaiting": 0,
+      "pg": "15.4",
+      "bytes": 204800
+    },
+    {
+      "tenants": 405,
+      "fan": 3,
+      "definitions": 25,
+      "overrides": 400,
+      "grants": 14,
+      "history": 60,
+      "width": 15,
+      "streams": 16,
+      "depth": 6,
+      "instances": 2,
+      "repeat": 2,
+      "firstReadMs": 26.302,
+      "seconds": 2.493,
+      "rps": 96.254,
+      "success": 228,
+      "successPerSec": 91.441,
+      "conflicts": 12,
+      "errors": 0,
+      "ms": {
+        "n": 240,
+        "p50": 29.909,
+        "p95": 77.565,
+        "p99": 89.988
+      },
+      "byRoute": {
+        "effective": {
+          "n": 48,
+          "p50": 24.691,
+          "p95": 69.789,
+          "p99": 72.039
+        },
+        "conditional": {
+          "n": 48,
+          "p50": 27.58,
+          "p95": 63.065,
+          "p99": 69.297
+        },
+        "scoped": {
+          "n": 36,
+          "p50": 33.05,
+          "p95": 39.958,
+          "p99": 40.167
+        },
+        "archive": {
+          "n": 36,
+          "p50": 26.82,
+          "p95": 38.887,
+          "p99": 41.178
+        },
+        "filtered": {
+          "n": 24,
+          "p50": 25.617,
+          "p95": 37.998,
+          "p99": 43.095
+        },
+        "preview": {
+          "n": 24,
+          "p50": 33.632,
+          "p95": 38.789,
+          "p99": 42.356
+        },
+        "publish": {
+          "n": 24,
+          "p50": 77.565,
+          "p95": 94.391,
+          "p99": 110.713
+        }
+      },
+      "catchupMs": 1703.071,
+      "phases": {
+        "head_query": {
+          "n": 24,
+          "meanMs": 30.379
+        },
+        "publication_transaction": {
+          "n": 24,
+          "meanMs": 69.674
+        },
+        "load_base": {
+          "n": 24,
+          "meanMs": 5.947
+        },
+        "load_security": {
+          "n": 24,
+          "meanMs": 6.939
+        },
+        "impact": {
+          "n": 36,
+          "meanMs": 3.335
+        },
+        "review_token": {
+          "n": 36,
+          "meanMs": 2.417
+        },
+        "grant_evolution": {
+          "n": 12,
+          "meanMs": 26.837
+        },
+        "write_projection": {
+          "n": 12,
+          "meanMs": 4.026
+        },
+        "preview": {
+          "n": 24,
+          "meanMs": 21.832
+        }
+      },
+      "reviseMs": 122.66,
+      "cpuSeconds": 3.532,
+      "peakRssMiB": 321.68,
+      "samples": 24,
+      "blocked": 11,
+      "maxBusy": 10,
+      "maxWaiting": 5,
+      "pg": "15.4",
+      "bytes": 737280
+    },
+    {
+      "tenants": 405,
+      "fan": 3,
+      "definitions": 25,
+      "overrides": 400,
+      "grants": 14,
+      "history": 60,
+      "width": 15,
+      "streams": 16,
+      "depth": 6,
+      "instances": 1,
+      "repeat": 2,
+      "firstReadMs": 22.644,
+      "seconds": 3.474,
+      "rps": 69.077,
+      "success": 228,
+      "successPerSec": 65.623,
+      "conflicts": 12,
+      "errors": 0,
+      "ms": {
+        "n": 240,
+        "p50": 56.475,
+        "p95": 94.463,
+        "p99": 113.187
+      },
+      "byRoute": {
+        "effective": {
+          "n": 48,
+          "p50": 56.442,
+          "p95": 70.177,
+          "p99": 71.053
+        },
+        "conditional": {
+          "n": 48,
+          "p50": 59.534,
+          "p95": 70.32,
+          "p99": 70.49
+        },
+        "scoped": {
+          "n": 36,
+          "p50": 53.445,
+          "p95": 60.554,
+          "p99": 60.643
+        },
+        "archive": {
+          "n": 36,
+          "p50": 49.573,
+          "p95": 63.048,
+          "p99": 63.545
+        },
+        "filtered": {
+          "n": 24,
+          "p50": 51,
+          "p95": 67.633,
+          "p99": 68.076
+        },
+        "preview": {
+          "n": 24,
+          "p50": 55.766,
+          "p95": 67.029,
+          "p99": 67.909
+        },
+        "publish": {
+          "n": 24,
+          "p50": 94.463,
+          "p95": 147.849,
+          "p99": 150.385
+        }
+      },
+      "catchupMs": 113.642,
+      "phases": {
+        "head_query": {
+          "n": 24,
+          "meanMs": 33.068
+        },
+        "publication_transaction": {
+          "n": 24,
+          "meanMs": 82.627
+        },
+        "load_base": {
+          "n": 24,
+          "meanMs": 12.871
+        },
+        "load_security": {
+          "n": 24,
+          "meanMs": 9.166
+        },
+        "impact": {
+          "n": 36,
+          "meanMs": 3.115
+        },
+        "review_token": {
+          "n": 36,
+          "meanMs": 2.194
+        },
+        "grant_evolution": {
+          "n": 12,
+          "meanMs": 24.607
+        },
+        "write_projection": {
+          "n": 12,
+          "meanMs": 4.215
+        },
+        "preview": {
+          "n": 24,
+          "meanMs": 35.148
+        }
+      },
+      "reviseMs": 113.846,
+      "cpuSeconds": 3.329,
+      "peakRssMiB": 155.609,
+      "samples": 24,
+      "blocked": 12,
+      "maxBusy": 10,
+      "maxWaiting": 3,
+      "pg": "15.4",
+      "bytes": 729088
+    }
+  ]
+}

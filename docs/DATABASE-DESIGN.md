@@ -198,7 +198,7 @@ All indexes here are B-trees. Each additional index costs disk space and mainten
 
 ## Migration and recovery
 
-**Stop all old instances and take a verified backup before starting new code against existing data.** The server applies pending migrations before listening. Use a dedicated, trusted UTF-8 database or schema with permission to create schema objects, read the source and install its write guard. Keep the API and database on loopback in this local preview.
+**Stop all old instances and take a verified backup before starting new code against existing data.** Direct startup applies pending migrations by default. The [deployment job](DEPLOYMENT-GUIDE.md#initialization-order) performs them separately, then each app verifies the result. Use a dedicated, trusted UTF-8 database or schema with permission to create schema objects, read the source and install its write guard. Keep the API and database on loopback in this local preview.
 
 ### Preflight and execution
 
@@ -228,3 +228,5 @@ Keep all older servers stopped throughout cutover. A running Phase 2 process has
 - If the connection drops during commit or the separate verification fails, keep writers stopped. Inspect `config_migration`, `config_head` and the source. Run `db:verify` with the matching deployment before deciding whether a migration is still pending. For unknown or changed checksums recover the matching files and investigate the discrepancy. Editing the ledger can conceal drift.
 - If a committed upgrade must be reversed, restore the pre-upgrade backup to a **different** database and validate it with the previous application. Preserve the upgraded database and reconcile any later writes before switching back. The legacy table stops at the import boundary. There is no automatic downgrade or mixed-version write support.
 - For an ordinary user mistake use the versioned rollback endpoint. Restoring a database backup addresses a different problem and can discard newer revisions. Neither a migration checksum nor successful verification substitutes for tested backups.
+
+The [operations runbook](OPERATIONS-RUNBOOK.md#back-up-and-restore) covers consistent dumps, isolated restoration, paged verification of every archived snapshot and mandatory access reconciliation. The [Phase 6 exercise](PHASE-06-REPORT.md#backup-and-recovery) demonstrates why previously valid credentials must be invalidated on a restored copy.

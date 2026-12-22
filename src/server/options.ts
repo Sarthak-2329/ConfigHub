@@ -1,6 +1,25 @@
+export type ProxySettings = { host: string; secret: string };
+export function proxySettings(env: NodeJS.ProcessEnv): ProxySettings | undefined {
+  if (!env.PUBLIC_ORIGIN && !env.PROXY_SECRET) return;
+  const url = new URL(env.PUBLIC_ORIGIN ?? '');
+  if (
+    env.NODE_ENV !== 'production' ||
+    url.protocol !== 'https:' ||
+    url.origin !== env.PUBLIC_ORIGIN ||
+    !env.PROXY_SECRET ||
+    !/^[A-Za-z0-9_-]{32,128}$/.test(env.PROXY_SECRET)
+  )
+    throw new Error('Set a canonical HTTPS PUBLIC_ORIGIN and random PROXY_SECRET in production');
+  return { host: url.host, secret: env.PROXY_SECRET };
+}
 export function listenOptions(env: NodeJS.ProcessEnv) {
   const host = env.HOST || '127.0.0.1';
-  if (host !== '127.0.0.1' && host !== 'localhost' && host !== '::1')
+  if (
+    host !== '127.0.0.1' &&
+    host !== 'localhost' &&
+    host !== '::1' &&
+    !(host === '0.0.0.0' && proxySettings(env))
+  )
     throw new Error('Use a loopback HOST for this local preview');
   const port = Number(env.PORT || 4000);
   if (!Number.isInteger(port) || port < 1 || port > 65535)

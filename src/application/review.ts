@@ -1,3 +1,4 @@
+import { measure } from '../operations.js';
 import { createHmac } from 'node:crypto';
 import {
   applyChanges,
@@ -129,7 +130,7 @@ export async function prepare(
   function review() {
     const before = scoped(s, grant, base);
     const after = scoped(s, grant, snapshot);
-    const diff = compare(before, after);
+    const diff = measure('impact', () => compare(before, after));
     const warnings: string[] = [];
     if (!diff.effective.length) warnings.push('No effective value or source changes.');
     if (diff.definitions.length) warnings.push('Definition changes apply across the workspace.');
@@ -162,7 +163,9 @@ export async function prepare(
       diff,
       warnings,
     };
-    const previewToken = seal(proof, 'preview-v1', [grant.id, before, result, retired]);
+    const previewToken = measure('review_token', () =>
+      seal(proof, 'preview-v1', [grant.id, before, result, retired]),
+    );
     return { ...result, previewToken };
   }
   return { user, grant, snapshot, operations, review };

@@ -6,6 +6,7 @@ import request from 'supertest';
 import { describe, expect, vi } from 'vitest';
 import { applyChanges, Resolver, seed, type Snapshot } from '../src/core/model';
 import { createApp } from '../src/server/app';
+import { Operations } from '../src/operations';
 import { VersionStream } from '../src/server/stream';
 import { batch, database, extra, url } from './database';
 import { subscribe } from './stream-client';
@@ -188,7 +189,10 @@ describe.skipIf(!url)('PostgreSQL publication', () => {
       const { first, second, db, service } = pg;
       await first.init();
       await session(first);
-      const stream = new VersionStream(first);
+      const stream = new VersionStream(
+        first,
+        new Operations({ level: 'error', sink: (line) => console.error(line) }),
+      );
       const publish = vi.spyOn(stream, 'publish');
       const api = adminRequest(createApp(first, stream));
       // Force a failure only after the projected tenant was actually inserted.
@@ -207,7 +211,7 @@ describe.skipIf(!url)('PostgreSQL publication', () => {
           .post('/api/changes')
           .send(batch)
           .expect(500, { message: 'Unexpected server error' });
-        expect(log).toHaveBeenCalledWith('ConfigHub request failed', 'P0021');
+        expect(log).toHaveBeenCalledWith(expect.stringContaining('"sqlState":"P0021"'));
         expect((await second.current()).snapshot).toEqual(seed);
         expect(await second.at(2)).toBeUndefined();
         await db.query('DROP TRIGGER reject_insert ON config_history');
@@ -219,7 +223,7 @@ describe.skipIf(!url)('PostgreSQL publication', () => {
           .post('/api/rollback/1')
           .send({ expectedVersion: 2, reason: 'undo', previewToken, confirmed: true })
           .expect(500);
-        expect(log).toHaveBeenCalledWith('ConfigHub request failed', '23514');
+        expect(log).toHaveBeenCalledWith(expect.stringContaining('"sqlState":"23514"'));
         expect(publish).not.toHaveBeenCalled();
         expect(await second.current()).toEqual(added);
         expect(await second.at(3)).toBeUndefined();

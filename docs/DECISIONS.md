@@ -38,7 +38,7 @@ Only administrators can fetch the entire tree. The service projects the shared r
 
 ## 7. Keep the demo explicit
 
-`npm run demo` forces ephemeral storage, regardless of local database configuration. Binding to loopback and rejecting an in-memory production launch reduce accidental exposure. Only the in-memory launcher provisions demo logins. PostgreSQL requires explicit first-user bootstrap. A build artifact proves compilation and packaging. It does not establish deployment readiness.
+`npm run demo` forces ephemeral storage, regardless of local database configuration. Binding to loopback and rejecting an in-memory production launch reduce accidental exposure. The in-memory launcher uses fixed synthetic logins. Direct PostgreSQL initialization requires explicit first-user bootstrap. A separate deployment job can provision synthetic logins on a new database with an explicit demo flag and randomly generated password. A build artifact proves compilation and packaging. It does not establish deployment readiness.
 
 ## 8. Lock the resource that represents the decision
 
@@ -89,3 +89,32 @@ A three-way comparison separates independent edits from identical outcomes and i
 ## 17. Keep full history while measuring replay
 
 Full snapshots let a reader fetch one committed state and let a restore validate one historical document. The [storage experiment](PHASE-05-REPORT.md#history-experiment) found lower allocation for events and checkpoints on synthetic workloads. Replay costs, compatibility across resolver versions and recovery after a broken chain would become part of ordinary reads. The evidence supports retaining full history for this phase. The prototype remains under scripts.
+
+## 18. Coordinate through committed PostgreSQL state
+
+The UI and SDK need the most recent authorized state. Intermediate changes are available through history where permitted. Publishing a hint cannot grant access. Every connection rechecks its own credential and scope.
+
+| Option | Delivery and failure recovery | Infrastructure and cost |
+| --- | --- | --- |
+| Shared head poll, selected | A local commit prompts a check. Another process polls every two seconds while subscribed. Reconnect reads current state. Intermediate versions can coalesce. | One shared head lookup per polling process plus per-subscriber authorization. Polling adds delay and steady database work. |
+| [PostgreSQL LISTEN/NOTIFY](https://www.postgresql.org/docs/current/sql-notify.html) plus polling | Send a generic hint inside the committing transaction. It becomes eligible for delivery at commit. Listeners can miss messages while disconnected. Subscribe, read the current state and maintain periodic recovery checks. | No additional server. Requires a dedicated listening session per app, reconnection and health handling. It could reduce latency between instances. |
+| [Redis Pub/Sub](https://redis.io/docs/latest/develop/pubsub/) | At-most-once hints with no disconnected replay. A crash between database commit and publish also loses a hint. Polling or authoritative reads remain necessary. | Adds a broker, credentials, networking and separate failure handling. |
+| [Kafka](https://kafka.apache.org/41/getting-started/introduction/) or a durable log | Retained records support replay with offsets. Consumers must handle retries, ordering per partition and duplicates. Atomic handoff from PostgreSQL would require a design such as an outbox. | Adds durable broker storage, retention, access control, partition management and consumer operations. Useful when every transition has downstream work. |
+
+The six post-change cross-process probes completed in approximately 1.69–2.01 seconds after the writer response. This is adequate for the local walkthrough. If a tighter freshness target emerges, measure LISTEN/NOTIFY with polling fallback first. None of these alternatives removes the need for authorization or fixes a serialized writer. See [performance evidence](PERFORMANCE-REPORT.md).
+
+## 19. Terminate TLS at a single local edge
+
+Caddy provides local CA issuance, active HTTP health checks, load balancing and streaming in a small configuration. Nginx can also terminate TLS and proxy SSE, with separate choices for certificate management, buffering and active upstream health. Caddy met the local requirements in the [tested stack](DEPLOYMENT-GUIDE.md). The edge remains a failure point. Trusting its private proof is appropriate only with isolated upstreams and protected secret distribution. The runtime role gets data permissions separately from migration ownership.
+
+## 20. Make operations visible without changing transactions
+
+The shared request context carries identifiers and timers across async calls. JSON logs support debugging while the database audit is the committed actor record. A protected Prometheus endpoint can be scraped directly or by a private collector. No monitoring containers are prerequisites. Limiting labels to route templates, status, instance and fixed categories keeps cardinality bounded. This sacrifices per-tenant dashboards and removes a source of cross-tenant disclosure.
+
+## 21. Reuse resolver indexes only inside a publication
+
+Repeated resolver construction was measurable during authorization projection. Share one immutable index per snapshot in that comparison. Continue checking every grant, binding, visible root and masked value. A cross-request cache would need invalidation on configuration and identity changes. Skipping grants based only on changed keys could miss an inherited change. The [paired local measurements](PERFORMANCE-REPORT.md#optimization-and-trade-offs) justify the smaller change.
+
+## 22. Reset access after an offline restore
+
+A consistent backup captures the truth at one time. The [recovery test](PHASE-06-REPORT.md#backup-and-recovery) showed that a later revocation can disappear after restoring an earlier archive. Without authoritative external identity reconciliation, the safe local procedure invalidates all old credentials and grants, disables the old identities and adds a new recovery administrator. This sacrifices immediate access and requires manual review. Ordinary configuration rollback leaves security state current.

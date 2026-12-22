@@ -46,7 +46,7 @@ function waitFor(state: string, decision: string) {
 }
 try {
   await waitFor('fresh', 'accept');
-  console.log('Increasing the inherited cutoff to 55 minutes');
+  console.log('Increasing the inherited cutoff');
   await host.change(55);
   await waitFor('fresh', 'reject');
   console.log('Stopping the HTTP server');

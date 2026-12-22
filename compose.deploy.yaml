@@ -1,0 +1,82 @@
+x-runtime: &runtime
+  image: confighub-local:${BUILD_TAG:-demo}
+  read_only: true
+  init: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  stop_grace_period: 35s
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+  networks: [data, edge]
+
+x-env: &env
+  DATABASE_URL: postgresql://confighub_app:${RUNTIME_PASSWORD:?Generate secrets}@postgres:5432/confighub
+  HOST: 0.0.0.0
+  PUBLIC_ORIGIN: https://localhost:${HTTPS_PORT:-8443}
+  PROXY_SECRET: ${PROXY_SECRET:?Generate secrets}
+  METRICS_TOKEN: ${METRICS_TOKEN:?Generate secrets}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  PG_POOL_MAX: ${PG_POOL_MAX:-10}
+
+services:
+  postgres:
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    environment:
+      POSTGRES_DB: confighub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate secrets}
+    command: ["postgres","-c","log_min_error_statement=panic","-c","log_parameter_max_length_on_error=0","-c","log_error_verbosity=terse"]
+    volumes: [database:/var/lib/postgresql/data]
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "confighub"]
+      interval: 3s
+      timeout: 2s
+      retries: 30
+  migrate:
+    image: confighub-local:${BUILD_TAG:-demo}
+    build: .
+    command: ["node", "deploy/init.mjs"]
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate secrets}
+      RUNTIME_PASSWORD: ${RUNTIME_PASSWORD:?Generate secrets}
+      INITIAL_PASSWORD: ${INITIAL_PASSWORD:?Generate secrets}
+      SEED_DEMO: ${SEED_DEMO:-false}
+    networks: [data]
+  app-a:
+    <<: *runtime
+    environment:
+      <<: *env
+      INSTANCE_ID: app-a
+  app-b:
+    <<: *runtime
+    environment:
+      <<: *env
+      INSTANCE_ID: app-b
+  proxy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment:
+      PROXY_SECRET: ${PROXY_SECRET:?Generate secrets}
+    ports: ["127.0.0.1:${HTTPS_PORT:-8443}:8443"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - pki:/data
+    networks: [edge]
+    stop_grace_period: 35s
+    depends_on:
+      app-a:
+        condition: service_healthy
+      app-b:
+        condition: service_healthy
+networks:
+  edge:
+  data:
+    internal: true
+volumes:
+  database:
+  pki:

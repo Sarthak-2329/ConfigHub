@@ -244,7 +244,7 @@ export class IdentityService {
     }, true);
   }
 }
-export async function demoAccounts(store: Store) {
+export async function demoAccounts(store: Store, password = 'ConfigHub-demo!') {
   const accounts = [
     ['admin', 'Demo administrator'],
     ['editor', 'Northstar editor'],
@@ -252,8 +252,7 @@ export async function demoAccounts(store: Store) {
     ['horizon', 'Horizon editor'],
   ];
   const users: Identity[] = [];
-  for (const [login, display] of accounts)
-    users.push(await newUser({ login, display, password: 'ConfigHub-demo!' }));
+  for (const [login, display] of accounts) users.push(await newUser({ login, display, password }));
   await store.access(async ({ security: s, current }) => {
     check(!s.users.length, 'Already provisioned');
     const version = (await current()).version;

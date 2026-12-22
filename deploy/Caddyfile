@@ -1,0 +1,53 @@
+{
+  admin off
+  auto_https disable_redirects
+  skip_install_trust
+  grace_period 30s
+  servers {
+    timeouts {
+      read_header 10s
+      read_body 30s
+      idle 60s
+    }
+  }
+  log default {
+    exclude http.log.error
+  }
+}
+
+https://localhost:8443 {
+  tls internal
+  header {
+    -Server
+    X-Content-Type-Options nosniff
+    Referrer-Policy no-referrer
+    X-Frame-Options DENY
+    Permissions-Policy "camera=(), microphone=(), geolocation=()"
+  }
+  @private path_regexp private (?i)^/(metrics|readyz|livez)(/|$)
+  respond @private 404
+  request_body {
+    max_size 262144
+  }
+  reverse_proxy app-a:4000 app-b:4000 {
+    lb_policy round_robin
+    health_uri /readyz
+    health_interval 1s
+    health_timeout 2s
+    health_status 200
+    fail_duration 3s
+    max_fails 1
+    header_up X-ConfigHub-Proxy {env.PROXY_SECRET}
+    header_up X-ConfigHub-IP {remote_host}
+    header_up -Forwarded
+    header_up -X-Forwarded-Host
+    header_up X-Forwarded-Proto https
+    transport http {
+      dial_timeout 3s
+      response_header_timeout 25s
+      keepalive 4s
+    }
+    # Caddy flushes text/event-stream immediately. Keep downstream cancellation enabled.
+    stream_close_delay 5s
+  }
+}

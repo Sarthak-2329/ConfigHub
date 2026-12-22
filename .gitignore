@@ -14,3 +14,9 @@ coverage/
 Thumbs.db
 *.tgz
 .confighub-cache/
+*.dump
+*.backup
+.local-ops/
+*.crt
+*.cpuProfile
+*.cpuprofile
