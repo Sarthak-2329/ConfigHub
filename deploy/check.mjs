@@ -70,6 +70,8 @@ if (stage === 'paused' || stage === 'offline') {
   const current = await json('/api/snapshot');
   if (stage === 'initial') {
     assert.equal(current.version, 1);
+    assert(current.tenants.some((t) => t.id === 'ns-stage'));
+    assert(current.definitions.some((d) => d.key === 'api.timeoutMs'));
     const ui = await get('/');
     assert.match(await ui.text(), /ConfigHub/);
     assert.equal(ui.headers.get('x-frame-options'), 'DENY');

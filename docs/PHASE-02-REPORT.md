@@ -45,7 +45,7 @@ Failure cases included an empty legacy table, missing v2, a snapshot without a r
 | Windows `npm run demo` | An intentionally unusable `DATABASE_URL` was ignored. Vite served the UI on port 5173. The local API on port 4097 served a collection and accepted an empty-string override as v2. |
 | CI configuration | Validated the workflow against the GitHub Actions workflow schema locally. Added repeat migration, compiled verification and a PostgreSQL startup smoke check to Linux CI. Hosted jobs were not run. |
 
-The 17 additions comprise six migration tests, three SQL constraint tests, seven PostgreSQL publication tests and one memory-backed API test. The existing dual-pool contract test also exercises persistence after reopening. Without `TEST_DATABASE_URL`, 16 new database tests and one earlier database test are skipped. See the [reproduction commands](../README.md#integration-tests-and-query-plans).
+The 17 additions comprise six migration tests, three SQL constraint tests, seven PostgreSQL publication tests and one memory-backed API test. The existing dual-pool contract test also exercises persistence after reopening. Without `TEST_DATABASE_URL`, 16 new database tests and one earlier database test are skipped. See the [reproduction commands](DEVELOPMENT.md#integration-tests-and-query-plans).
 
 ### What the critical tests establish
 

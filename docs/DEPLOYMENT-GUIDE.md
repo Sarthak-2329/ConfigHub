@@ -13,9 +13,9 @@ npm run deploy:up
 docker compose -p confighub-local --env-file .env.deploy -f compose.deploy.yaml ps -a
 ```
 
-The generator creates `.env.deploy` once with separate random database, application, proxy, metrics and initial login secrets. It refuses to overwrite an existing file. Protect it with user-only filesystem permissions and exclude it from synchronization and logs. [The template](../deploy/env.example) lists the variables. Omit `--demo` to initialize only the administrator. Both paths start with the synthetic v1 catalog and hierarchy. Generated credentials avoid a shared fixed password across installations.
+The generator creates `.env.deploy` once with separate random database, application, proxy, metrics and initial login secrets. It refuses to overwrite an existing file. Protect it with user-only filesystem permissions and exclude it from synchronization and logs. [The template](../deploy/env.example) lists the variables. Omit `--demo` to initialize only the administrator. On an empty database demo mode adds staging, development and production branches with eight settings. Admin-only mode retains the original five-tenant seed. Existing history is preserved. Generated credentials avoid a shared fixed password across installations.
 
-The [multi-stage image](../Dockerfile) uses Node 24 on Debian, builds TypeScript, the SDK and Vite assets, and installs a separate production-only dependency tree. The final image runs compiled code as UID 1000. It includes the SQL migrations and initialization program. The two app services use a read-only filesystem, dropped capabilities and no host ports. The [deployment Compose file](../compose.deploy.yaml) pins the Node base through the Dockerfile and the service images by digest. Check [Node release support](https://nodejs.org/en/about/previous-releases) and [PostgreSQL support](https://www.postgresql.org/support/versioning/) and refresh digests with tested patches. Pinning does not update them automatically.
+The [multi-stage image](../Dockerfile) builds TypeScript, the SDK and Vite assets on Node 24 Debian. The runtime uses Node 24 Alpine with a separate Alpine production dependency install. It applies selected Alpine security updates and omits npm, Corepack and Yarn. The package index can change between uncached builds. Record and scan each final image ID. The final image runs compiled code as UID 1000. It includes the SQL migrations and initialization program. The two app services use a read-only filesystem, dropped capabilities and no host ports. The [deployment Compose file](../compose.deploy.yaml) pins the Node base through the Dockerfile and the service images by digest. Check [Node release support](https://nodejs.org/en/about/previous-releases) and [PostgreSQL support](https://www.postgresql.org/support/versioning/) and refresh digests with tested patches. Pinning does not update them automatically.
 
 ### Initialization order
 
@@ -58,9 +58,9 @@ Generated secrets use 32 random bytes, encoded with the URL-safe alphabet. Manua
 ## Short demonstration
 
 1. In a new demo stack, use `admin` with the `INITIAL_PASSWORD` in your private file. The other synthetic logins are `editor` and `viewer` for Northstar and `horizon` for Horizon, with the same generated demo password. This differs from the fixed database-free demo login.
-2. Inspect Northstar, Bangalore (`blr`), Mumbai (`mum`) and Horizon. The Northstar cutoff is 45. Bangalore has a local 30 and Mumbai inherits 45.
-3. In **Access**, issue a short-lived SDK credential for Mumbai. Keep it in a separate terminal process. Run `npm run sdk:pack-test`, then start the booking app using the commands below. Initially a request 50 minutes ahead is accepted.
-4. Open the admin console in two tabs. In A save a Northstar cutoff of 55 to a draft and preview it. In B publish 50 with a reason. A shows the conflict. Keep the proposed 55, rebase and preview. Continue editing and set `booking.enabled` to false. Review two changes, including Bangalore's protected cutoff, and publish together. The consumer rejects the booking.
+2. Inspect Northstar and Horizon. The Northstar cutoff is 45. Development (`blr`) has a local 30. Staging (`ns-stage`) and Production (`mum`) inherit 45.
+3. In **Access**, issue a short-lived SDK credential for Northstar Production (`mum`). Keep it in a separate terminal process. Run `npm run sdk:pack-test`, then start the booking app using the commands below. Initially a request 50 minutes ahead is accepted.
+4. Open the admin console in two tabs. In A save a Northstar cutoff of 55 to a draft and preview it. In B publish 50 with a reason. A shows the conflict. Keep the proposed 55, rebase and preview. Continue editing and set `booking.enabled` to false. Review two changes, including Development's protected cutoff, and publish together. The consumer rejects the booking.
 5. In History compare v1 and v3, inspect the inherited values and preview restoring v1. Give a reason and explicitly confirm. v4 restores the baseline and the connected consumer should accept again. Use the actual version numbers if the stack already contains edits.
 6. In another profile sign in as `editor`. Confirm that Horizon and platform administration are absent. The smoke test also makes direct cross-organization requests and checks for 403.
 7. Inspect [metrics and logs](OPERATIONS-RUNBOOK.md#inspect-a-running-stack). Restart one instance with the following command. A connected stream may remain on the other instance. The separate fault test forces disconnection and checks reconnect. Make another edit and watch the consumer update.
@@ -74,7 +74,7 @@ PowerShell 7 consumer setup follows. Use the terminal directory containing the e
 ```powershell
 $env:NODE_EXTRA_CA_CERTS = (Resolve-Path ./confighub-local.crt).Path
 $env:CONFIGHUB_URL = 'https://localhost:8443'
-$env:CONFIGHUB_API_KEY = Read-Host 'Disposable Mumbai key' -MaskInput
+$env:CONFIGHUB_API_KEY = Read-Host 'Disposable Northstar Production key' -MaskInput
 try { npm --prefix examples/booking start } finally {
   Remove-Item Env:CONFIGHUB_API_KEY
   Remove-Item Env:NODE_EXTRA_CA_CERTS
@@ -88,7 +88,7 @@ In Bash use a subshell.
 (
   export NODE_EXTRA_CA_CERTS="$PWD/confighub-local.crt"
   export CONFIGHUB_URL=https://localhost:8443
-  read -rs -p 'Disposable Mumbai key ' CONFIGHUB_API_KEY
+  read -rs -p 'Disposable Northstar Production key ' CONFIGHUB_API_KEY
   export CONFIGHUB_API_KEY
   npm --prefix examples/booking start
 )

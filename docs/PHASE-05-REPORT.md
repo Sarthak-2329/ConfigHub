@@ -1,6 +1,6 @@
 # Phase 5 report · Reviewing and restoring configuration
 
-ConfigHub now supports a complete draft, review, publish, compare and restore workflow in the existing React console. A reviewed publication creates one successor and one publication audit record. A restore can also retire access grants. The [design](CHANGE-MANAGEMENT-DESIGN.md) includes request contracts, three sequence diagrams, algorithms, complexity and the alternatives considered. The [two-tab demonstration](../README.md#review-a-concurrent-edit-and-restore-it) runs without PostgreSQL.
+ConfigHub now supports a complete draft, review, publish, compare and restore workflow in the existing React console. A reviewed publication creates one successor and one publication audit record. A restore can also retire access grants. The [design](CHANGE-MANAGEMENT-DESIGN.md) includes request contracts, three sequence diagrams, algorithms, complexity and the alternatives considered. The [two-tab demonstration](DEVELOPMENT.md#review-a-concurrent-edit-and-restore-it) runs without PostgreSQL.
 
 ## Starting point
 
@@ -67,7 +67,7 @@ For a 20-item page with one lookahead, the global primary key scan returned 21 r
 
 ### Reproduction and measurement boundaries
 
-Run `npm run history:measure` after installation. For the storage measurement, first export a disposable `TEST_DATABASE_URL` as described in the [database instructions](../README.md#integration-tests-and-query-plans). Without it the script reports serialized sizes and local reconstruction timings only.
+Run `npm run history:measure` after installation. For the storage measurement, first export a disposable `TEST_DATABASE_URL` as described in the [database instructions](DEVELOPMENT.md#integration-tests-and-query-plans). Without it the script reports serialized sizes and local reconstruction timings only.
 
 - Each workload starts at v1 with five definitions and the specified total number of tenants. Each subsequent revision writes one or twenty numeric cutoff overrides in a deterministic rotation among synthetic Northstar branches. The first snapshot counts toward the listed revisions.
 - Full records contain the whole snapshot. Events start with v1 and store one ordered operation batch per later version. Checkpoint 10 stores snapshots at v1, v11 and so on. All records carry a version and a canonical SHA-256 checksum of the reconstructed state.

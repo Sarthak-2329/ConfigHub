@@ -1,7 +1,12 @@
+import { checkedDatabaseUrl } from '../persistence/connection.js';
+
 export type ProxySettings = { host: string; secret: string };
 export function proxySettings(env: NodeJS.ProcessEnv): ProxySettings | undefined {
   if (!env.PUBLIC_ORIGIN && !env.PROXY_SECRET) return;
-  const url = new URL(env.PUBLIC_ORIGIN ?? '');
+  const configured = env.PUBLIC_ORIGIN;
+  if (!configured || !URL.canParse(configured))
+    throw new Error('Set PUBLIC_ORIGIN to the exact HTTPS origin without a path.');
+  const url = new URL(configured);
   if (
     env.NODE_ENV !== 'production' ||
     url.protocol !== 'https:' ||
@@ -22,7 +27,7 @@ export function listenOptions(env: NodeJS.ProcessEnv) {
   )
     throw new Error('Use a loopback HOST for this local preview');
   const port = Number(env.PORT || 4000);
-  if (!Number.isInteger(port) || port < 1 || port > 65535)
+  if ((env.PORT && !/^\d+$/.test(env.PORT)) || !Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error('PORT must be an integer between 1 and 65535');
   return { host, port };
 }
@@ -34,5 +39,8 @@ export function storageUrl(env: NodeJS.ProcessEnv, demo: boolean) {
       'In-memory demo mode is development-only. Unset NODE_ENV=production for local demos.',
     );
   }
+  if (databaseUrl) checkedDatabaseUrl(databaseUrl);
+  if (databaseUrl && env.MIGRATE_ON_START && !['true', 'false'].includes(env.MIGRATE_ON_START))
+    throw new Error('Set MIGRATE_ON_START to true or false.');
   return databaseUrl;
 }

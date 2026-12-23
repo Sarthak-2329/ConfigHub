@@ -46,7 +46,7 @@ async function hasLegacy(client: PoolClient) {
   return rows[0].exists;
 }
 
-async function initialize(client: PoolClient): Promise<number | null> {
+async function initialize(client: PoolClient, fresh: () => Revision): Promise<number | null> {
   let head: Revision;
   const legacy = await hasLegacy(client);
   if (legacy) {
@@ -90,7 +90,8 @@ async function initialize(client: PoolClient): Promise<number | null> {
       BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON config_revision
       FOR EACH STATEMENT EXECUTE FUNCTION config_reject_mutation()`);
   } else {
-    head = initialRevision();
+    head = fresh();
+    validateRevision(head, 1);
     await appendHistory(client, head);
   }
   await writeState(client, head.snapshot);
@@ -210,7 +211,7 @@ async function verifyState(client: PoolClient, importedThrough: number | null, s
   return { version, importedThrough };
 }
 
-export function migrate(pool: Pool) {
+export function migrate(pool: Pool, fresh = initialRevision) {
   return transaction(pool, async (client) => {
     // No head exists on a fresh database. Also serializes against the old adapter.
     await client.query('SELECT pg_advisory_xact_lock(82641001)');
@@ -223,7 +224,7 @@ export function migrate(pool: Pool) {
     for (const migration of migrations.slice(applied.length)) {
       const { sql, checksum } = source(migration.file);
       await client.query(sql);
-      const imported = await migration.apply(client);
+      const imported = await migration.apply(client, fresh);
       await verifyState(client, imported, migration.version >= 2);
       await client.query(
         'INSERT INTO config_migration(version,name,checksum,imported_through) VALUES ($1,$2,$3,$4)',

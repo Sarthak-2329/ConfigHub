@@ -61,8 +61,8 @@ export class PostgresStore implements Store {
     ops?.attach(this.pool);
     this.pool.on('error', () => ops?.log('error', 'idle_connection_failure'));
   }
-  init() {
-    return migrate(this.pool);
+  init(fresh?: () => Revision) {
+    return migrate(this.pool, fresh);
   }
   verify() {
     return verify(this.pool);

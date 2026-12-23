@@ -1,0 +1,29 @@
+> confighub@0.1.0 sdk:measure
+> node --import tsx scripts/sdk-measure.ts
+
+win32 10.0.26300 x64 12th Gen Intel(R) Core(TM) i5-12500H v26.3.0
+5 full { rounds: 20, bytes: 12060, each: 603, medianMs: 2.5 }
+5 unchanged { rounds: 20, bytes: 0, each: 0, medianMs: 1.55 }
+5 changed { rounds: 20, bytes: 12060, each: 603, medianMs: 1.72 }
+50 full { rounds: 20, bytes: 66960, each: 3348, medianMs: 1.94 }
+50 unchanged { rounds: 20, bytes: 0, each: 0, medianMs: 1.57 }
+50 changed { rounds: 20, bytes: 66960, each: 3348, medianMs: 2.05 }
+live ms 2474 change at ms 551
+poll {
+  full: 2,
+  unchanged: 10,
+  streams: 0,
+  snapshotBytes: 6696,
+  streamBytes: 0,
+  delayMs: 79.66
+} sse {
+  full: 2,
+  unchanged: 1,
+  streams: 1,
+  snapshotBytes: 6696,
+  streamBytes: 70,
+  delayMs: 17.95
+}
+500 full { rounds: 20, bytes: 615960, each: 30798, medianMs: 4.15 }
+500 unchanged { rounds: 20, bytes: 0, each: 0, medianMs: 3.33 }
+500 changed { rounds: 20, bytes: 615960, each: 30798, medianMs: 3.72 }

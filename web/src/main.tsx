@@ -1,28 +1,38 @@
+import { useEffect, useState, useMemo } from 'react';
+import { createRoot } from 'react-dom/client';
+import {
+  Activity,
+  History as HistoryIcon,
+  Users,
+  SlidersHorizontal,
+  LogOut,
+  Plus,
+  X,
+  ChevronRight,
+  GitCommitHorizontal,
+  Sun,
+  Moon,
+  FilePenLine,
+} from 'lucide-react';
+import type { Snapshot, Change } from '../../src/core/model';
 import { Session, type Profile } from './Session';
 import { Administration } from './Administration';
-import type { Projection } from '../../src/application/access';
-import React, { useEffect, useState, useMemo } from 'react';
-import { createRoot } from 'react-dom/client';
-import { Resolver, type Snapshot, type Value, type Change } from '../../src/core/model';
 import { Editor, type Form } from './Editor';
 import { useWorkspace } from './use-workspace';
 import { History } from './History';
 import { isStale, type Batch } from './draft';
+import { TenantTree, Settings, ValueText } from './Settings';
+import { rows, hierarchy } from './hierarchy';
+import '@fontsource-variable/inter';
 import './style.css';
-type View = 'Settings' | 'History' | 'Live clients' | 'Access';
-function rows(snapshot: Snapshot, id: string) {
-  if ('effective' in snapshot)
-    return (snapshot as Projection).effective.find((t) => t.tenantId === id)?.settings ?? [];
-  return snapshot.tenants.some((t) => t.id === id) ? new Resolver(snapshot).all(id) : [];
-}
-function ValueText({ value }: { value: Value }) {
-  return (
-    <span className={typeof value === 'boolean' ? (value ? 'bool on' : 'bool off') : 'value'}>
-      {value === '' ? '""' : String(value)}
-    </span>
-  );
-}
 
+const icons = {
+  Settings: SlidersHorizontal,
+  History: HistoryIcon,
+  'Live clients': Activity,
+  Access: Users,
+};
+type View = keyof typeof icons;
 function App({ profile, logout }: { profile: Profile; logout: () => void }) {
   const admin = profile.role === 'PLATFORM_ADMIN';
   const edit = admin || profile.role === 'TENANT_EDITOR';
@@ -42,9 +52,8 @@ function App({ profile, logout }: { profile: Profile; logout: () => void }) {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty, dialog]);
-  const [tenant, setTenant] = useState('blr');
+  const [tenant, setTenant] = useState('mum');
   const [view, setView] = useState<View>('Settings');
-  const [search, setSearch] = useState('');
   const [notice, setNotice] = useState('');
   const [online, setOnline] = useState(true);
   const [demoSnapshot, setDemoSnapshot] = useState<Snapshot | null>(null);
@@ -54,20 +63,10 @@ function App({ profile, logout }: { profile: Profile; logout: () => void }) {
   const tenants = snapshot?.tenants ?? [];
   useEffect(() => {
     if (snapshot && !snapshot.tenants.some((t) => t.id === tenant))
-      setTenant(snapshot.tenants[0].id);
+      setTenant(snapshot.tenants[0]?.id ?? '');
   }, [snapshot, tenant]);
   const selected = tenants.find((t) => t.id === tenant);
-  const effective = useMemo(
-    () => (snapshot && selected ? rows(snapshot, tenant) : []),
-    [snapshot, selected, tenant],
-  );
-  const filtered = effective.filter((e) => e.key.toLowerCase().includes(search.toLowerCase()));
-  const pathNames: string[] = [];
-  let current = selected;
-  while (current) {
-    pathNames.unshift(current.name);
-    current = tenants.find((t) => t.id === current?.parentId);
-  }
+
   function open(change?: Change) {
     if (!workspace) return;
     const current = batch ?? { base: workspace, changes: [], reason: '' };
@@ -81,124 +80,164 @@ function App({ profile, logout }: { profile: Profile; logout: () => void }) {
   }
   const stale = dirty && (!workspace || isStale(batch, workspace));
   const blocked = stale || (batch?.changes.length ?? 0) >= 100;
-  function tree(parent: string | null, depth = 0): React.ReactNode {
-    return tenants
-      .filter((t) => t.parentId === parent)
-      .map((t) => (
-        <React.Fragment key={t.id}>
-          <button
-            className={'tenant ' + (tenant === t.id ? 'active' : '')}
-            style={{ paddingLeft: 12 + depth * 18 }}
-            onClick={() => {
-              setTenant(t.id);
-              setView('Settings');
-            }}
-          >
-            <span className={'tree-icon ' + (depth === 0 ? 'root' : '')}>
-              {depth === 0 ? '◉' : '◇'}
-            </span>
-            <span>{t.name}</span>
-            {tenant === t.id && <span className="selected-dot" />}
-          </button>
-          {tree(t.id, depth + 1)}
-        </React.Fragment>
-      ));
+
+  const path = useMemo(() => hierarchy(snapshot?.tenants ?? [], tenant), [tenant, snapshot]);
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark');
+  const lastClient = Math.min(2, tenants.length - 1);
+  function choose(id: string) {
+    setTenant(id);
+    setView('Settings');
+    setNotice('');
   }
+  const createTenant = admin ? (
+    <button
+      className="icon"
+      title="Add tenant"
+      aria-label="Add tenant"
+      disabled={!workspace || blocked}
+      onClick={() => open({ kind: 'tenant', tenant: { id: '', name: '', parentId: tenant } })}
+    >
+      <Plus />
+    </button>
+  ) : null;
   return (
     <div className="shell">
-      <aside inert={!!dialog}>
+      <a className="skip" href="#content">
+        Skip to content
+      </a>
+      <aside>
         <div className="brand">
-          <div className="logo">
-            <span>◈</span>
-          </div>
-          <div>
-            <b>ConfigHub</b>
-            <small>Configuration management</small>
-          </div>
+          <img src="/mark.svg" alt="" />
+          ConfigHub
         </div>
-        <div className="section-label">WORKSPACE</div>
-        {tabs.map((tab, i) => (
-          <button
-            key={tab}
-            onClick={() => {
-              setView(tab);
-              setNotice('');
-            }}
-            className={'nav ' + (view === tab ? 'nav-active' : '')}
-          >
-            <span className="nav-icon">{['⊞', '◴', '◉', '⚿'][i]}</span>
-            {tab}
-          </button>
-        ))}
+        <nav aria-label="Workspace">
+          {tabs.map((tab) => {
+            const Icon = icons[tab];
+            return (
+              <button
+                key={tab}
+                aria-current={view === tab ? 'page' : undefined}
+                onClick={() => {
+                  setView(tab);
+                  setNotice('');
+                }}
+              >
+                <Icon />
+                {tab}
+              </button>
+            );
+          })}
+        </nav>
         <div className="section-header">
-          <div className="section-label">TENANTS</div>
-          {admin && (
-            <button
-              className="icon"
-              title="Add tenant"
-              disabled={!workspace || blocked}
-              onClick={() =>
-                open({ kind: 'tenant', tenant: { id: '', name: '', parentId: tenant } })
-              }
-            >
-              +
-            </button>
-          )}
+          <span>Tenant hierarchy</span>
+          {createTenant}
         </div>
-        <div className="tree">{tree(null)}</div>
+        <TenantTree tenants={tenants} selected={tenant} choose={choose} />
         <div className="account">
-          <b>{profile.display}</b>
-          <small>{profile.role?.replaceAll('_', ' ')}</small>
+          <span className="avatar">{profile.display.slice(0, 1).toUpperCase()}</span>
+          <div>
+            <b>{profile.display}</b>
+            <small>{profile.role?.toLowerCase().replaceAll('_', ' ')}</small>
+          </div>
           <button
-            className="nav"
+            className="icon"
+            aria-label="Sign out"
+            title="Sign out"
             onClick={() => {
               if (!dirty || window.confirm('Discard the unsaved draft and sign out?')) logout();
             }}
           >
-            Sign out
+            <LogOut />
           </button>
         </div>
-        <div className="aside-footer">
-          <span className={'status-dot ' + (connected ? 'green' : 'amber')} />
-          <div>
-            <b>{connected ? 'Live connection' : 'Reconnecting'}</b>
-            <small>Authenticated session</small>
-          </div>
-        </div>
       </aside>
-      <main inert={!!dialog}>
-        <header>
-          <div>
-            <div className="breadcrumb">
-              Workspace <span>/</span> {view === 'Settings' ? pathNames.join(' / ') : view}
-            </div>
-            <h1>
-              {view === 'Settings'
-                ? 'Configuration'
-                : view === 'History'
-                  ? 'Version history'
-                  : view === 'Access'
-                    ? 'Access management'
-                    : 'Live propagation'}
-            </h1>
-            <p>
-              {view === 'Settings'
-                ? edit
-                  ? 'Manage settings and tenant-specific overrides.'
-                  : 'Read-only access to your assigned tenants.'
-                : view === 'History'
-                  ? admin
-                    ? 'Review configuration changes and restore earlier states.'
-                    : 'Review your scoped configuration history.'
-                  : view === 'Access'
-                    ? 'Manage people, tenant permissions and machine credentials.'
-                    : 'Observe inheritance and compare online and offline snapshots.'}
-            </p>
+      <main id="content" tabIndex={-1}>
+        <div className="topbar">
+          <div className="crumbs">
+            {view === 'Settings' ? (
+              path.map((t, i) => (
+                <span key={t.id}>
+                  {i > 0 && <ChevronRight />}
+                  <button onClick={() => choose(t.id)}>{t.name}</button>
+                </span>
+              ))
+            ) : (
+              <b>{view}</b>
+            )}
           </div>
-          <div className="top-actions">
-            <span className="version">
-              VERSION <strong>{snapshot?.version ?? '—'}</strong>
-            </span>
+          <span className={'connection ' + (connected && !loadError ? 'ok' : '')} role="status">
+            <i />
+            {loadError ? 'Refresh failed' : connected ? 'Live updates' : 'Connecting'}
+          </span>
+          <button
+            className="revision"
+            title={admin ? 'Workspace version' : 'Scoped version'}
+            disabled={!snapshot}
+            onClick={() => setView('History')}
+          >
+            <GitCommitHorizontal />v{snapshot?.version ?? '–'}
+          </button>
+          <button
+            className="icon"
+            aria-label={dark ? 'Use light theme' : 'Use dark theme'}
+            onClick={() => {
+              const theme = dark ? 'light' : 'dark';
+              document.documentElement.dataset.theme = theme;
+              setDark(!dark);
+              try {
+                localStorage.setItem('confighub-theme', theme);
+              } catch {
+                /* Theme still works for this tab. */
+              }
+            }}
+          >
+            {dark ? <Sun /> : <Moon />}
+          </button>
+        </div>
+        <div className="content">
+          <div className="mobile-tree">
+            <select
+              aria-label="Active tenant"
+              value={tenant}
+              onChange={(e) => choose(e.target.value)}
+            >
+              {tenants.map((t) => (
+                <option value={t.id} key={t.id}>
+                  {hierarchy(tenants, t.id)
+                    .map((p) => p.name)
+                    .join(' / ')}{' '}
+                  ({t.id})
+                </option>
+              ))}
+            </select>
+            {createTenant}
+          </div>
+          <header>
+            <div>
+              <h1>
+                {view === 'Settings'
+                  ? (selected?.name ?? 'Configuration')
+                  : view === 'History'
+                    ? 'Version history'
+                    : view === 'Access'
+                      ? 'Access management'
+                      : 'Live clients'}
+                {view === 'Settings' && selected && <code>{tenant}</code>}
+              </h1>
+              <p>
+                {view === 'Settings'
+                  ? edit
+                    ? 'Effective settings for this tenant. Select a source to trace its value.'
+                    : 'Read-only settings. Select a source to trace its value.'
+                  : view === 'History'
+                    ? admin
+                      ? 'Compare revisions or restore an earlier configuration.'
+                      : 'Only revisions visible to your assignment appear here.'
+                    : view === 'Access'
+                      ? 'Manage people, tenant permissions and machine credentials.'
+                      : 'Compare a live view with a cached configuration.'}
+              </p>
+            </div>
             {view === 'Settings' && admin && (
               <button
                 className="primary"
@@ -210,224 +249,140 @@ function App({ profile, logout }: { profile: Profile; logout: () => void }) {
                   })
                 }
               >
-                + New setting
+                <Plus />
+                New setting
               </button>
             )}
-          </div>
-        </header>
-        {dirty && (
-          <div className="draft-banner">
-            <div>
-              <b>
-                {batch.changes.length} unsaved {batch.changes.length === 1 ? 'change' : 'changes'}
-              </b>
-              <small>
-                {stale
-                  ? 'Live settings changed. Review conflicts against v' + snapshot?.version + '.'
-                  : 'Draft based on v' +
-                    batch.base.snapshot.version +
-                    ' · Live settings shown below'}
-              </small>
-            </div>
-            <button className="primary" onClick={() => open()}>
-              {stale ? 'Review conflicts' : 'Review draft'}
-            </button>
-          </div>
-        )}
-        {loadError && (
-          <div className="alert bad" role="alert">
-            {loadError}
-            <button onClick={reload}>Retry</button>
-          </div>
-        )}
-        {notice && (
-          <div className="alert success">
-            {notice}
-            <button onClick={() => setNotice('')}>×</button>
-          </div>
-        )}
-        {!snapshot ? (
-          <div className="panel empty">Connecting to configuration server…</div>
-        ) : (
-          <>
-            {view === 'Access' && admin && (
-              <Administration self={profile.id} version={snapshot.version} />
-            )}
-            {view !== 'Access' && (
-              <div className="stats">
-                <div className="stat">
-                  <span>Tenants</span>
-                  <strong>{tenants.length}</strong>
-                  <small>Across hierarchy</small>
-                </div>
-                <div className="stat">
-                  <span>Setting definitions</span>
-                  <strong>{snapshot.definitions.length}</strong>
-                  <small>Typed and validated</small>
-                </div>
-                <div className="stat">
-                  <span>Explicit overrides</span>
-                  <strong>{snapshot.overrides.length}</strong>
-                  <small>In this view</small>
-                </div>
-                <div className="stat">
-                  <span>Current revision</span>
-                  <strong>v{snapshot.version}</strong>
-                  <small>{admin ? 'Workspace version' : 'Scoped version'}</small>
-                </div>
+          </header>
+          {dirty && (
+            <div className={'draft-banner ' + (stale ? 'stale' : '')} role="status">
+              <FilePenLine />
+              <div>
+                <b>
+                  {batch.changes.length} unsaved {batch.changes.length === 1 ? 'change' : 'changes'}
+                </b>
+                <small>
+                  {stale
+                    ? 'Live settings changed. Review conflicts against v' + snapshot?.version + '.'
+                    : 'Draft based on v' +
+                      batch.base.snapshot.version +
+                      ' · Live settings shown below'}
+                </small>
               </div>
-            )}
-            {view === 'Settings' && (
-              <section className="panel">
-                <div className="panel-head">
-                  <div>
-                    <h2>{selected?.name}</h2>
-                    <p>{pathNames.join(' → ')}</p>
+              <button className="primary" onClick={() => open()}>
+                {stale ? 'Review conflicts' : 'Review draft'}
+              </button>
+            </div>
+          )}
+          {loadError && (
+            <div className="alert bad" role="alert">
+              {loadError} {snapshot && 'Showing last loaded settings.'}
+              <button className="secondary" onClick={reload}>
+                Retry
+              </button>
+            </div>
+          )}
+          {notice && (
+            <div className="alert success" role="status">
+              {notice}
+              <button
+                className="icon"
+                aria-label="Dismiss notification"
+                onClick={() => setNotice('')}
+              >
+                <X />
+              </button>
+            </div>
+          )}
+          {!snapshot ? (
+            !loadError && (
+              <div className="panel empty" role="status">
+                Loading configuration…
+              </div>
+            )
+          ) : (
+            <>
+              {view === 'Access' && admin && (
+                <Administration self={profile.id} version={snapshot.version} />
+              )}
+              {view === 'Settings' && selected && (
+                <Settings
+                  snapshot={snapshot}
+                  tenant={selected}
+                  path={path}
+                  admin={admin}
+                  edit={edit}
+                  blocked={blocked}
+                  changes={batch?.changes}
+                  open={open}
+                />
+              )}
+              {view === 'History' && (
+                <History
+                  version={snapshot.version}
+                  admin={admin}
+                  reload={reload}
+                  done={() => done('Configuration restored as a new revision.')}
+                />
+              )}
+              {view === 'Live clients' && (
+                <section className="panel">
+                  <div className="panel-head">
+                    <div>
+                      <h2>Simulated consumers</h2>
+                      <p>
+                        Compare a current view with a cached snapshot. Publish a change in Settings
+                        to observe propagation.
+                      </p>
+                    </div>
                   </div>
-                  <input
-                    className="search"
-                    aria-label="Search settings"
-                    placeholder="Search settings…"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </div>
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Setting</th>
-                        <th>Effective value</th>
-                        <th>Source</th>
-                        <th>Type</th>
-                        <th></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filtered.map((row) => (
-                        <tr key={row.key}>
-                          <td>
-                            <b className="key">{row.key}</b>
-                            <small>{row.definition.description}</small>
-                          </td>
-                          <td>
-                            <ValueText value={row.value} />
-                          </td>
-                          <td>
-                            <span className={'tag ' + (!row.inherited ? 'local' : '')}>
-                              {row.source === null
-                                ? admin
-                                  ? 'Default'
-                                  : 'Shared value'
-                                : tenants.find((t) => t.id === row.source)?.name}
-                            </span>
-                            <small>{row.inherited ? 'Inherited' : 'Local override'}</small>
-                          </td>
-                          <td>
-                            <span className="type">{row.definition.type}</span>
-                          </td>
-                          <td>
-                            {admin && (
-                              <button
-                                className="secondary definition"
-                                disabled={blocked}
-                                onClick={() => open({ kind: 'revise', definition: row.definition })}
-                              >
-                                Definition
-                              </button>
-                            )}
-                            {edit && (
-                              <button
-                                className="secondary"
-                                disabled={blocked}
-                                onClick={() => {
-                                  open({
-                                    kind: 'set',
-                                    tenantId: tenant,
-                                    key: row.key,
-                                    value: row.value,
-                                  });
-                                }}
-                              >
-                                Edit
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                {!filtered.length && <div className="empty">No matching settings.</div>}
-              </section>
-            )}
-            {view === 'History' && (
-              <History
-                version={snapshot.version}
-                admin={admin}
-                reload={reload}
-                done={() => done('Configuration restored as a new revision.')}
-              />
-            )}
-            {view === 'Live clients' && (
-              <section className="panel">
-                <div className="panel-head">
-                  <div>
-                    <h2>Client simulation</h2>
-                    <p>
-                      Compare a current view with a cached snapshot. Publish a change in Settings to
-                      observe propagation.
-                    </p>
-                  </div>
-                </div>
-                <div className="client-grid">
-                  {tenants
-                    .filter((t) => t.parentId !== null || tenants.length <= 3)
-                    .map((t) => t.id)
-                    .slice(0, 3)
-                    .filter((t) => snapshot.tenants.some((x) => x.id === t))
-                    .map((id, i) => {
-                      const snap = i === 2 ? demoSnapshot : snapshot;
-                      const t = snapshot.tenants.find((x) => x.id === id)!;
-                      const resolved = snap ? rows(snap, id) : [];
-                      return (
-                        <article className="client" key={id}>
-                          <div className="client-heading">
-                            <b>{t.name}</b>
-                            <span className={'tag ' + (i === 2 && !online ? '' : 'local')}>
-                              {i === 2 && !online ? 'Offline' : 'Online'}
-                            </span>
-                          </div>
-                          <strong>v{snap?.version ?? '—'}</strong>
-                          <div className="client-values">
-                            {resolved.map((r) => (
-                              <div key={r.key}>
-                                <small>{r.key}</small>
-                                <ValueText value={r.value} />
-                              </div>
-                            ))}
-                          </div>
-                          {i === 2 && (
-                            <button className="secondary" onClick={() => setOnline(!online)}>
-                              {online ? 'Simulate disconnect' : 'Reconnect'}
-                            </button>
-                          )}
-                        </article>
-                      );
-                    })}
-                </div>
-                <p className="footnote">
-                  These are simulated clients in this browser, not metrics from deployed services.
-                </p>
-              </section>
-            )}
-          </>
-        )}
-        <footer>
-          ConfigHub <span>•</span> Local developer preview <span>•</span> Synthetic data only
-        </footer>
-      </main>
+                  <div className="client-grid">
+                    {tenants
+                      .filter((t) => t.parentId !== null || tenants.length <= 3)
+                      .map((t) => t.id)
+                      .slice(0, 3)
 
+                      .map((id, i) => {
+                        const snap = i === lastClient ? demoSnapshot : snapshot;
+                        const t = snapshot.tenants.find((x) => x.id === id)!;
+                        const resolved = snap ? rows(snap, id) : [];
+                        return (
+                          <article className="client" key={id}>
+                            <div className="client-heading">
+                              <b>{t.name}</b>
+                              <span
+                                className={'tag ' + (i === lastClient && !online ? '' : 'local')}
+                              >
+                                {i === lastClient && !online ? 'Offline' : 'Online'}
+                              </span>
+                            </div>
+                            <strong>v{snap?.version ?? '—'}</strong>
+                            <div className="client-values">
+                              {resolved.map((r) => (
+                                <div key={r.key}>
+                                  <small>{r.key}</small>
+                                  <ValueText value={r.value} />
+                                </div>
+                              ))}
+                            </div>
+                            {i === lastClient && (
+                              <button className="secondary" onClick={() => setOnline(!online)}>
+                                {online ? 'Simulate disconnect' : 'Reconnect'}
+                              </button>
+                            )}
+                          </article>
+                        );
+                      })}
+                  </div>
+                  <p className="footnote">
+                    These are simulated clients in this browser, not metrics from deployed services.
+                  </p>
+                </section>
+              )}
+            </>
+          )}
+        </div>
+      </main>
       {dialog && batch && workspace && (
         <Editor
           batch={batch}

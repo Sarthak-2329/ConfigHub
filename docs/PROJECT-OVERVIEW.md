@@ -1,6 +1,6 @@
 # ConfigHub project overview
 
-A booking service has one global cutoff, a different policy for Northstar, and a special case for Bangalore. If an operator changes Northstar, which locations change? Can an editor preview the effect without learning anything about Horizon? What happens when two editors publish together or a booking process loses its connection?
+A booking service has one global cutoff, a different policy for Northstar, and a special case for Development. If an operator changes Northstar, which environments change? Can an editor preview the effect without learning anything about Horizon? What happens when two editors publish together or a booking process loses its connection?
 
 ConfigHub answers those questions with typed inheritance, reviewed changes, versioned history and a separately packaged Node.js SDK. It is a locally validated engineering project using synthetic data. Keep secrets in a separate secret manager.
 
@@ -13,7 +13,7 @@ npm ci
 npm run demo
 ```
 
-Open [the development console](http://127.0.0.1:5173), sign in as `admin` with `ConfigHub-demo!` and try the [two-tab review](../README.md#review-a-concurrent-edit-and-restore-it). The database-free server resets on restart. Run `npm run sdk:demo` for a standalone booking consumer exercise.
+Open [the development console](http://127.0.0.1:5173), sign in as `admin` with `ConfigHub-demo!` and try the [two-tab review](DEVELOPMENT.md#review-a-concurrent-edit-and-restore-it). The database-free server resets on restart. Run `npm run sdk:demo` for a standalone booking consumer exercise.
 
 For durable history, two processes and HTTPS, use Docker with Linux containers. Run `npm run deploy:env -- --demo` once and `npm run deploy:up`. Follow the [certificate and demo instructions](DEPLOYMENT-GUIDE.md). The generated private `INITIAL_PASSWORD` is the first login password. Use `npm run deploy:down` to stop while retaining the volumes.
 
@@ -56,7 +56,7 @@ flowchart LR
 
 A resolver validates a single acyclic root, reachable parents, IDs, keys, assignments and scalar types. It indexes the snapshot, then checks the requested tenant and each ancestor in turn. The first present assignment wins, including `false`, `0` and `""`. If no assignment exists it returns the definition default. An unset operation removes only the local assignment. For T tenants, D definitions and R overrides the index costs expected O(T + D + R) time and space. Each indexed key lookup visits at most the lineage, O(h) for tree height h.
 
-For `booking.cutoffMinutes` the catalog default is 60. Northstar sets 45, Bangalore overrides it with 30 and Mumbai inherits 45. Increasing Northstar to 55 changes Mumbai. Bangalore stays at 30 until its override is removed. The review distinguishes an explicit edit from its effective impact on descendants.
+For `booking.cutoffMinutes` the catalog default is 60. Northstar sets 45, Development overrides it with 30 and Production inherits 45. Increasing Northstar to 55 changes Production and Staging. Development stays at 30 until its override is removed. The review distinguishes an explicit edit from its effective impact on descendants.
 
 ## Who can see a change
 
@@ -129,11 +129,7 @@ The [Phase 6 report](PHASE-06-REPORT.md) separates local browser, HTTPS, databas
 
 ### Potential resume bullets
 
-- Built a typed hierarchical configuration platform and Node SDK with scoped access, atomic drafts and reviewed rollback, validated by 177 tests across 21 files including PostgreSQL integration.
-- Exercised 288 paired publication races across local one- and two-process runs. Every pair produced one commit and one expected version conflict.
-- Profiled grant projection on a synthetic 405-tenant workspace and reused per-snapshot resolver indexes, reducing mean grant processing from 30.98–33.53 ms to 23.94–24.61 ms in two single-process runs.
-- Tested a two-instance HTTPS deployment with database outages, process termination and revocation. Four SDK clients reconnected and converged in 880 ms in one isolated local process restart drill.
-- Rehearsed PostgreSQL disaster recovery with 14 table digest comparisons and demonstrated a credential reset that blocked access revoked after backup.
+See the [interview guide](INTERVIEW-GUIDE.md#resume-bullets) for claims with linked tests and workload context. The [release report](PHASE-07-REPORT.md) records the latest validation and scanner limitations.
 
 ### Limits to defend in an interview
 

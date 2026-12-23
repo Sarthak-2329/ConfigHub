@@ -218,7 +218,7 @@ The [migration runner](../src/persistence/migrations.ts) begins a read-committed
 
 ### Upgrading a Phase 2 installation
 
-Migration 002 runs under the same initialization lock. It creates a platform binding for the root and one new organization per current direct child, plus bindings for descendants. It preserves all earlier revisions without attributing them to verified users. No account, password, session or grant is created. Run the [local bootstrap](../README.md#first-postgresql-administrator) once after verification. Review the existing tree and shared catalog before delegating any access. Old global archives remain admin-only. Each new assignment starts with a projection of its current baseline.
+Migration 002 runs under the same initialization lock. It creates a platform binding for the root and one new organization per current direct child, plus bindings for descendants. It preserves all earlier revisions without attributing them to verified users. No account, password, session or grant is created. Run the [local bootstrap](DEVELOPMENT.md#first-postgresql-administrator) once after verification. Review the existing tree and shared catalog before delegating any access. Old global archives remain admin-only. Each new assignment starts with a projection of its current baseline.
 
 Keep all older servers stopped throughout cutover. A running Phase 2 process has no authorization checks. Neither the migration lock nor the new deferred audit check can protect a read through that process. Application rollback restores configuration only. It never restores users, grants or credentials. Restoring a database backup can resurrect old credential state, so isolate a restored database and revoke or rotate affected credentials before reuse.
 

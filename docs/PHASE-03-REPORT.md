@@ -4,7 +4,7 @@
 
 The starting point was commit `caa2d6f`. The Phase 2 database already serialized writes and reconstructed coherent configuration snapshots. It had no user identities, globally readable history and a fixed revision author. Any caller could edit any tenant. The public version and stream revealed other branches' activity, and the SDK downloaded a whole workspace.
 
-This phase keeps one Node/Express application, the shared TypeScript resolver, React console, PostgreSQL and memory adapters, immutable historical snapshots, head-row lock and SSE. It adds authentication and authorization at both the HTTP and service boundaries. There are no new package dependencies. Run the [local walkthrough](../README.md#demo-walkthrough) with fictional configuration values.
+This phase keeps one Node/Express application, the shared TypeScript resolver, React console, PostgreSQL and memory adapters, immutable historical snapshots, head-row lock and SSE. It adds authentication and authorization at both the HTTP and service boundaries. There are no new package dependencies. Run the [local walkthrough](DEVELOPMENT.md#demo-walkthrough) with fictional configuration values.
 
 ## Request architecture
 
@@ -106,7 +106,7 @@ An audit event captures stable UUID, role, display name at action time, operatio
 
 ## Verification record
 
-All Phase 3 runs below used Windows. PostgreSQL tests used disposable 15.4 clusters with isolated schemas. The test fixture starts independent pools. No existing user database was changed. To reproduce, follow the [database test setup](../README.md#integration-tests-and-query-plans) and set `TEST_DATABASE_URL` in the test process. CLI commands use a separate `DATABASE_URL`.
+All Phase 3 runs below used Windows. PostgreSQL tests used disposable 15.4 clusters with isolated schemas. The test fixture starts independent pools. No existing user database was changed. To reproduce, follow the [database test setup](DEVELOPMENT.md#integration-tests-and-query-plans) and set `TEST_DATABASE_URL` in the test process. CLI commands use a separate `DATABASE_URL`.
 
 | Check | Actual result |
 | --- | --- |

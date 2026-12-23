@@ -1,4 +1,5 @@
 // Runs only in the one-shot, privileged Compose initialization job.
+import { demoRevision } from '../dist/application/demo.js';
 import { Client } from 'pg';
 import { PostgresStore } from '../dist/persistence/postgres.js';
 import { bootstrap, demoAccounts } from '../dist/application/identity.js';
@@ -15,7 +16,7 @@ const db = new Client({ connectionString });
 const store = new PostgresStore(connectionString);
 try {
   await db.connect();
-  await store.init();
+  await store.init(SEED_DEMO === 'true' ? demoRevision : undefined);
   await store.verify();
   await db.query('BEGIN');
   const role = await db.query("SELECT 1 FROM pg_roles WHERE rolname='confighub_app'");

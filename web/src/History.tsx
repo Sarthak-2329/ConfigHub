@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useLayoutEffect } from 'react';
 import type { Revision } from '../../src/core/model';
 import { indexView, type Diff } from '../../src/core/comparison';
 import type { HistoryItem } from '../../src/application/store';
@@ -33,7 +33,7 @@ function Review({
   const [reason, setReason] = useState('');
   const [confirmed, confirm] = useState(false);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = dialog.current!;
     node.showModal();
     const controller = new AbortController();
@@ -92,6 +92,7 @@ function Review({
   return (
     <dialog
       className="review modal"
+      aria-labelledby="history-title"
       ref={dialog}
       onCancel={(e) => {
         e.preventDefault();
@@ -99,7 +100,7 @@ function Review({
       }}
     >
       <div className="modal-head">
-        <h2>
+        <h2 id="history-title">
           {mode === 'view'
             ? 'Snapshot v' + target
             : mode === 'compare'
@@ -294,6 +295,7 @@ export function History({
         </div>
       </div>
       <div className="compare-bar buttons">
+        <b>Compare</b>
         <label>
           From{' '}
           <input
@@ -334,7 +336,7 @@ export function History({
       ) : (
         <>
           <div className="table-wrap">
-            <table>
+            <table className="history-table">
               <thead>
                 <tr>
                   <th>Version</th>
@@ -347,8 +349,8 @@ export function History({
                 {page.items.map((r) => (
                   <tr key={r.version}>
                     <td>
-                      <b>v{r.version}</b>
-                      {r.version === version && <small>Current</small>}
+                      <b className="rev-number">v{r.version}</b>
+                      {r.version === version && <small className="current">Current</small>}
                     </td>
                     <td className="history-reason">
                       {r.reason ?? 'Scoped configuration'}

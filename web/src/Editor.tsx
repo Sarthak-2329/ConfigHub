@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { draftValue } from './hierarchy';
+import { ArrowRight, FilePenLine } from 'lucide-react';
+import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import {
   applyChanges,
   type Change,
@@ -42,13 +44,17 @@ function describe(c: Change) {
   );
 }
 function OperationForm({
+  original,
   base,
   form,
+  editing,
   save,
   close,
 }: {
+  original: Snapshot;
   base: Snapshot;
   form: Form;
+  editing: boolean;
   save: (change: Change) => void;
   close: () => void;
 }) {
@@ -56,19 +62,21 @@ function OperationForm({
   const def = 'definition' in c ? c.definition : null;
   const [kind, setKind] = useState<Kind>(def?.type ?? 'string');
   const [key, setKey] = useState('key' in c ? c.key : '');
+  const [target, setTarget] = useState('tenantId' in c ? c.tenantId : '');
   const [inherit, setInherit] = useState(c.kind === 'unset');
   const [error, setError] = useState('');
   const setting = base.definitions.find((d) => d.key === key);
   const type = def ? kind : setting?.type;
+  const current = target && setting ? draftValue(original, base, target, key) : undefined;
   const value = def
     ? type === def.type
       ? def.defaultValue
       : type === 'boolean'
         ? true
         : ''
-    : c.kind === 'set' && c.key === key
+    : editing && c.kind === 'set' && c.key === key && c.tenantId === target
       ? c.value
-      : setting?.defaultValue;
+      : current?.value;
   const tenants = base.tenants.map((t) => (
     <option key={t.id} value={t.id}>
       {t.name} ({t.id})
@@ -109,9 +117,9 @@ function OperationForm({
     }
   }
   return (
-    <form className="modal" role="dialog" aria-modal="true" onSubmit={submit}>
+    <form className="operation" onSubmit={submit}>
       <div className="modal-head">
-        <h2>
+        <h2 id="draft-title">
           {c.kind === 'tenant'
             ? 'Create tenant'
             : c.kind === 'definition'
@@ -185,7 +193,7 @@ function OperationForm({
         <>
           <label>
             Tenant
-            <select name="tenant" defaultValue={'tenantId' in c ? c.tenantId : ''}>
+            <select name="tenant" value={target} onChange={(e) => setTarget(e.target.value)}>
               {tenants}
             </select>
           </label>
@@ -198,6 +206,25 @@ function OperationForm({
               ))}
             </select>
           </label>
+          {setting && (
+            <div className="current-value">
+              <small>Value before this operation</small>
+              {current ? (
+                <div>
+                  <code>{JSON.stringify(current.value)}</code>
+                  <ArrowRight />
+                  from {current.source}
+                </div>
+              ) : (
+                <p>Preview the draft to resolve a hidden fallback.</p>
+              )}
+              <small>
+                {setting.description}
+                {setting.min !== undefined && ' · Min ' + setting.min}
+                {setting.max !== undefined && ' · Max ' + setting.max}
+              </small>
+            </div>
+          )}
           <label>
             Action
             <select
@@ -211,10 +238,15 @@ function OperationForm({
         </>
       )}
       {type && !inherit && (
-        <label key={key + type}>
+        <label key={JSON.stringify([target, key, type])}>
           {def ? 'Default value' : 'Value'}
           {type === 'boolean' ? (
-            <select name="value" defaultValue={String(value)}>
+            <select name="value" required defaultValue={value === undefined ? '' : String(value)}>
+              {value === undefined && (
+                <option value="" disabled>
+                  Choose a value
+                </option>
+              )}
               <option>true</option>
               <option>false</option>
             </select>
@@ -223,6 +255,8 @@ function OperationForm({
               type={type === 'number' ? 'number' : 'text'}
               name="value"
               step="any"
+              min={setting?.min}
+              max={setting?.max}
               required={type === 'number'}
               defaultValue={String(value ?? '')}
             />
@@ -247,6 +281,24 @@ function OperationForm({
   );
 }
 
+function ConflictValue({ label, data }: { label: string; data: Conflict['base'] }) {
+  return (
+    <div>
+      <small>{label}</small>
+      {data && 'effective' in data ? (
+        <>
+          <strong>{JSON.stringify(data.effective)}</strong>
+          <small>
+            {data.explicit === null ? 'Inherited' : 'Explicit'} · {data.source ?? 'shared value'}
+          </small>
+        </>
+      ) : (
+        <pre>{JSON.stringify(data, null, 2)}</pre>
+      )}
+    </div>
+  );
+}
+
 export function Editor({
   batch,
   workspace,
@@ -265,6 +317,19 @@ export function Editor({
   reload: () => void;
 }) {
   const [form, setForm] = useState(initial);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
+  useEffect(() => {
+    const node = dialog.current!;
+    node.scrollTop = 0;
+    (node.querySelector<HTMLElement>('input:not([readonly]),select') ?? node).focus({
+      preventScroll: true,
+    });
+  }, [form]);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [resolution, setResolution] = useState<Resolution | null>(null);
   const [choices, setChoices] = useState<Record<number, Choice>>({});
@@ -342,19 +407,35 @@ export function Editor({
     }
   }
   return (
-    <div className="overlay">
+    <dialog
+      className={'modal ' + (form ? 'edit-modal' : 'review')}
+      ref={dialog}
+      aria-labelledby="draft-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!busy) {
+          if (form && batch.changes.length) setForm(null);
+          else close();
+        }
+      }}
+    >
       {form ? (
         <OperationForm
+          original={batch.base.snapshot}
           base={context}
           form={form}
+          editing={form.index < batch.changes.length}
           close={() => (batch.changes.length ? setForm(null) : close())}
           save={(c) => replace(changeAt(batch, form.index, c))}
         />
       ) : (
-        <div role="dialog" aria-modal="true" className="modal review">
+        <>
           <div className="modal-head">
             <div>
-              <h2>Configuration draft</h2>
+              <h2 id="draft-title">
+                <FilePenLine />
+                Configuration draft
+              </h2>
               <p className="modal-note">
                 Base v{expectedVersion} · {batch.changes.length} unsaved operation
                 {batch.changes.length !== 1 ? 's' : ''}
@@ -410,7 +491,13 @@ export function Editor({
                     kind: 'set',
                     tenantId: context.tenants[0].id,
                     key: context.definitions[0].key,
-                    value: context.definitions[0].defaultValue,
+                    value:
+                      draftValue(
+                        batch.base.snapshot,
+                        context,
+                        context.tenants[0].id,
+                        context.definitions[0].key,
+                      )?.value ?? context.definitions[0].defaultValue,
                   },
                 })
               }
@@ -433,10 +520,7 @@ export function Editor({
                     <>
                       <div className="compare-columns">
                         {(['base', 'latest', 'proposed'] as const).map((k) => (
-                          <div key={k}>
-                            <small>{k}</small>
-                            <pre>{JSON.stringify(item[k], null, 2)}</pre>
-                          </div>
+                          <ConflictValue key={k} label={k} data={item[k]} />
                         ))}
                       </div>
                       <label>
@@ -473,7 +557,11 @@ export function Editor({
                   {w}
                 </p>
               ))}
-              <DiffView diff={preview.diff} />
+              <DiffView
+                diff={preview.diff}
+                tenants={context.tenants}
+                admin={!('effective' in batch.base.snapshot)}
+              />
             </>
           )}
           <label>
@@ -504,7 +592,14 @@ export function Editor({
                 Keep draft
               </button>
             ) : stale && conflicts ? (
-              <button className="primary" disabled={busy} onClick={applyResolution}>
+              <button
+                className="primary"
+                disabled={
+                  busy ||
+                  conflicts.items.some((item) => item.status === 'conflict' && !choices[item.index])
+                }
+                onClick={applyResolution}
+              >
                 Rebase and preview
               </button>
             ) : preview && !stale ? (
@@ -517,8 +612,8 @@ export function Editor({
               </button>
             )}
           </div>
-        </div>
+        </>
       )}
-    </div>
+    </dialog>
   );
 }

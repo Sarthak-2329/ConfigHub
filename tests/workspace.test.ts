@@ -78,7 +78,9 @@ it('keeps the preview on loopback and validates the port', () => {
 
 it('forces demo mode to stay ephemeral and development-only', () => {
   expect(storageUrl({ DATABASE_URL: 'configured' }, true)).toBeUndefined();
-  expect(storageUrl({ DATABASE_URL: 'configured' }, false)).toBe('configured');
+  const DATABASE_URL = 'postgresql://localhost/configured';
+  expect(storageUrl({ DATABASE_URL }, false)).toBe(DATABASE_URL);
+  expect(() => storageUrl({ DATABASE_URL: 'configured' }, false)).toThrow('DATABASE_URL');
   for (const demo of [false, true])
     expect(() => storageUrl({ NODE_ENV: 'production' }, demo)).toThrow('development-only');
 });

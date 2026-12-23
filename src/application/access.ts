@@ -61,17 +61,25 @@ export const now = () => new Date().toISOString();
 export const digest = (token: string) => createHash('sha256').update(token).digest('hex');
 export const token = () => randomBytes(32).toString('base64url');
 
+// Each scrypt call uses about 128 MiB. Bound work even across many distinct source IPs.
+let hashing = 0;
 export async function passwordHash(password: string, salt = randomBytes(16).toString('hex')) {
-  const key = await new Promise<Buffer>((resolve, reject) =>
-    scrypt(
-      password,
-      salt,
-      64,
-      { N: 131072, r: 8, p: 1, maxmem: 192 * 1024 * 1024 },
-      (err, result) => (err ? reject(err) : resolve(result)),
-    ),
-  );
-  return salt + '.' + key.toString('hex');
+  if (hashing >= 2) throw new AccessError(429);
+  hashing++;
+  try {
+    const key = await new Promise<Buffer>((resolve, reject) =>
+      scrypt(
+        password,
+        salt,
+        64,
+        { N: 131072, r: 8, p: 1, maxmem: 192 * 1024 * 1024 },
+        (err, result) => (err ? reject(err) : resolve(result)),
+      ),
+    );
+    return salt + '.' + key.toString('hex');
+  } finally {
+    hashing--;
+  }
 }
 export async function matches(password: string, stored?: string | null) {
   const actual = await passwordHash(password, stored?.split('.')[0]);

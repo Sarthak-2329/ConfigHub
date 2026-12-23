@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { api, setSession } from './workspace';
+import { LockKeyhole, ArrowRight, Layers3, GitBranch, History } from 'lucide-react';
+import { api, setSession, HttpError } from './workspace';
 import type { Role } from '../../src/application/access';
 
 export type Profile = {
@@ -30,11 +31,20 @@ export function Session({
     setError('');
   }
   useEffect(() => {
+    try {
+      if (localStorage.getItem('confighub-theme') === 'dark')
+        document.documentElement.dataset.theme = 'dark';
+    } catch {
+      /* No persistent storage */
+    }
     void api<{ demo: boolean }>('/health')
       .then((x) => setDemo(x.demo))
       .catch(() => setError('Server unavailable'));
     void load()
-      .catch(() => {})
+      .catch((err) => {
+        if (!(err instanceof HttpError && err.status === 401))
+          setError('Cannot reach ConfigHub. Check the server and try again.');
+      })
       .finally(() => setBusy(false));
     const expired = () => clear('Session expired or access changed. Sign in again.');
     window.addEventListener('session-expired', expired);
@@ -65,9 +75,39 @@ export function Session({
     );
   return (
     <div className="signin">
+      <div className="intro">
+        <div className="brand">
+          <img src="/mark.svg" alt="" />
+          ConfigHub
+        </div>
+        <div>
+          <h1>
+            One setting.
+            <br />
+            <em>Every environment.</em>
+          </h1>
+          <p>
+            Set a default, override it for a tenant and see exactly where each value comes from.
+          </p>
+          <ul>
+            <li>
+              <Layers3 />
+              Trace inherited settings
+            </li>
+            <li>
+              <GitBranch />
+              Preview changes across tenants
+            </li>
+            <li>
+              <History />
+              Compare and restore revisions
+            </li>
+          </ul>
+        </div>
+      </div>
       <div className="login-wrap">
         <div className="brand">
-          <span className="logo">◈</span>
+          <img src="/mark.svg" alt="" />
           <b>ConfigHub</b>
         </div>
         {profile ? (
@@ -90,16 +130,19 @@ export function Session({
                 await load();
               } catch (err) {
                 setError(
-                  (err as Error).message.includes('Too many')
+                  err instanceof HttpError && err.status === 429
                     ? 'Too many attempts. Wait one minute.'
-                    : 'Sign-in failed. Check your credentials.',
+                    : err instanceof HttpError && [400, 401].includes(err.status)
+                      ? 'Sign-in failed. Check your credentials.'
+                      : 'Cannot sign in. Check your connection and the ConfigHub server.',
                 );
               } finally {
                 setBusy(false);
               }
             }}
           >
-            <h1>Sign in</h1>
+            <LockKeyhole className="lock" />
+            <h2>Sign in</h2>
             <p>Open your configuration workspace.</p>
             <label>
               Username
@@ -115,16 +158,16 @@ export function Session({
               </div>
             )}
             <button className="primary" disabled={busy}>
-              Sign in
+              {busy ? 'Connecting…' : 'Sign in'}
+              <ArrowRight />
             </button>
           </form>
         )}
         {demo && (
           <div className="demo-note">
-            <b>Local demo · In memory</b>
+            <b>Development demo · In memory</b>
             <p>
-              Use admin, editor, viewer or horizon with the shared password{' '}
-              <code>ConfigHub-demo!</code>
+              Choose <b>admin</b>, editor, viewer or horizon. Password <code>ConfigHub-demo!</code>
             </p>
             <small>Restarting resets all changes.</small>
           </div>

@@ -33,6 +33,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Exercise the compiled console in Chrome
+        if: matrix.node == '24'
+        run: npm run test:browser
       - run: npm run sdk:demo
       - name: Migrate twice and verify the database using the compiled CLI
         env:

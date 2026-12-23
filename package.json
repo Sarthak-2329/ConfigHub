@@ -1,6 +1,6 @@
 {
   "name": "confighub",
-  "version": "0.1.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -24,6 +24,7 @@
     "build": "npm run typecheck && npm run build:sdk && tsc -p tsconfig.server.json && vite build",
     "start": "node dist/server/index.js --serve-web",
     "test": "vitest run",
+    "test:browser": "node scripts/browser-check.mjs",
     "db:migrate": "node --import tsx src/persistence/cli.ts migrate",
     "admin:bootstrap": "node --import tsx src/persistence/cli.ts bootstrap",
     "db:verify": "node --import tsx src/persistence/cli.ts verify",
@@ -38,17 +39,23 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
     "@types/express": "^5.0.0",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.11.10",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/supertest": "^6.0.2",
+    "lucide-react": "^1.96.0",
+    "playwright-core": "^1.66.1",
     "supertest": "^7.0.0",
     "tsx": "^4.19.3",
     "typescript": "^5.7.3",
     "vite": "^6.1.0",
     "vitest": "^4.1.12"
+  },
+  "devEngines": {
+    "runtime": { "name": "node", "version": ">=22.12.0", "onFail": "error" }
   },
   "engines": {
     "node": ">=22.12.0"

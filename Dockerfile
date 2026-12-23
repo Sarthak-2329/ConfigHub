@@ -7,10 +7,19 @@ RUN npm ci --no-fund --no-audit
 COPY . .
 RUN npm run build
 
-FROM base AS dependencies
+FROM node:24-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS production-base
+WORKDIR /app
+
+FROM production-base AS dependencies
+COPY package*.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-fund --no-audit && npm cache clean --force
 
-FROM base AS runtime
+FROM production-base AS runtime
+# The deployed server and migration job use Node directly.
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client libssl3 libcrypto3 zlib \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
+COPY package.json ./
 ENV NODE_ENV=production
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist

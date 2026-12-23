@@ -8,7 +8,7 @@ How much time does ConfigHub spend serving a mixed workload, which part of publi
 
 ## Reproduce
 
-Use a disposable loopback PostgreSQL database and set `TEST_DATABASE_URL` in the calling process using the [test instructions](../README.md#integration-tests-and-query-plans). The role needs permission to create schemas. Use a URL without query parameters. Keep the cluster dedicated to the experiment.
+Use a disposable loopback PostgreSQL database and set `TEST_DATABASE_URL` in the calling process using the [test instructions](DEVELOPMENT.md#integration-tests-and-query-plans). The role needs permission to create schemas. Use a URL without query parameters. Keep the cluster dedicated to the experiment.
 
 ```sh
 npm ci

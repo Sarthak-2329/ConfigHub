@@ -285,6 +285,7 @@ export function createApp(
         return;
       }
       if (err instanceof AccessError) {
+        if (err.status === 429) res.set('Retry-After', '60');
         res.status(err.status).json({ message: err.message });
         return;
       }

@@ -2,11 +2,11 @@ import type { Definition, Tenant, Override } from '../../src/core/model';
 import type { Diff, Resolved } from '../../src/core/comparison';
 
 const value = (v: unknown) => JSON.stringify(v);
-const effective = (row: Resolved | null) =>
+const effective = (row: Resolved | null, label: (id: string) => string, admin: boolean) =>
   row ? (
     <>
       {value(row.value)}
-      <small>From {row.source ?? 'shared value'}</small>
+      <small>From {row.source ? label(row.source) : admin ? 'default' : 'shared value'}</small>
     </>
   ) : (
     '—'
@@ -25,7 +25,17 @@ function summary(row: Definition | Tenant | Override | null) {
     .filter(Boolean)
     .join(' · ');
 }
-export function DiffView({ diff }: { diff: Diff }) {
+export function DiffView({
+  diff,
+  tenants = [],
+  admin = false,
+}: {
+  diff: Diff;
+  tenants?: readonly Tenant[];
+  admin?: boolean;
+}) {
+  const names = new Map(tenants.map((t) => [t.id, t.name]));
+  const label = (id: string) => (names.has(id) ? names.get(id) + ' (' + id + ')' : id);
   const structural = [...diff.tenants, ...diff.definitions, ...diff.overrides];
   return (
     <section className="impact">
@@ -40,7 +50,9 @@ export function DiffView({ diff }: { diff: Diff }) {
           {structural.length} structural change{structural.length !== 1 ? 's' : ''}
         </span>
       </div>
-      {!!diff.affected.length && <p className="impact-list">{diff.affected.join(' · ')}</p>}
+      {!!diff.affected.length && (
+        <p className="impact-list">{diff.affected.map(label).join(' · ')}</p>
+      )}
       {!!structural.length && (
         <>
           <h3>Structure and overrides</h3>
@@ -59,7 +71,7 @@ export function DiffView({ diff }: { diff: Diff }) {
                   'id' in row
                     ? 'Tenant · ' + row.id
                     : 'tenantId' in row
-                      ? row.tenantId + ' / ' + row.key
+                      ? label(row.tenantId) + ' / ' + row.key
                       : 'Definition · ' + row.key;
                 return (
                   <tr key={id}>
@@ -91,11 +103,11 @@ export function DiffView({ diff }: { diff: Diff }) {
               {diff.effective.map((row) => (
                 <tr key={row.tenantId + '/' + row.key}>
                   <td>
-                    {row.tenantId}
+                    {label(row.tenantId)}
                     <small>{row.key}</small>
                   </td>
-                  <td>{effective(row.before)}</td>
-                  <td>{effective(row.after)}</td>
+                  <td>{effective(row.before, label, admin)}</td>
+                  <td>{effective(row.after, label, admin)}</td>
                 </tr>
               ))}
             </tbody>
@@ -107,8 +119,8 @@ export function DiffView({ diff }: { diff: Diff }) {
           <h3>Protected by overrides</h3>
           {diff.protected.map((row) => (
             <p key={row.ancestor + '/' + row.tenantId + '/' + row.key}>
-              <b>{row.tenantId}</b> keeps {row.key} from {row.source} despite the edit at{' '}
-              {row.ancestor}.
+              <b>{label(row.tenantId)}</b> keeps {row.key} from {label(row.source)} despite the edit
+              at {label(row.ancestor)}.
             </p>
           ))}
         </>

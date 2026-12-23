@@ -1,6 +1,6 @@
 # ConfigHub roadmap
 
-All six original phases are implemented and exercised locally. The [project overview](PROJECT-OVERVIEW.md) explains the resulting system. Historical reports record capabilities at the end of each phase. The [Phase 6 report](PHASE-06-REPORT.md) defines the latest validation boundary.
+All six original phases and the portfolio release review are implemented and exercised locally. The [project overview](PROJECT-OVERVIEW.md) explains the resulting system. Historical reports record capabilities at the end of each phase. The [Phase 7 report](PHASE-07-REPORT.md) records the latest local validation and the items requiring owner review.
 
 ## Phase 1 · Foundation
 
@@ -38,9 +38,13 @@ Implemented and exercised on a single workstation. The [deployment guide](DEPLOY
 
 The [verification report](PHASE-06-REPORT.md) records passing local builds, tests, browser checks, deployment, fault injection and a real dump/restore drill. Hosted GitHub Actions has not run as part of this work.
 
-## Beyond the original scope
+## Phase 7 · Portfolio release candidate
 
-- Run the hosted matrix on an approved branch. Add image scanning, update digests and review the release procedure before distributing artifacts.
+The console now traces inheritance, guides draft review and exposes current scope on desktop and mobile. A richer synthetic workspace, [browser regression](../scripts/browser-check.mjs), [API examples](API-REFERENCE.md), [interview guide](INTERVIEW-GUIDE.md) and [changelog](../CHANGELOG.md) accompany the release candidate. App and SDK versions remain independent. No hosted release has been made.
+
+## Optional production work
+
+- Run the hosted matrix on an approved branch. Automate repeat image scans, address the database and proxy findings, update digests and review the release procedure before distributing artifacts.
 - Establish deployment-specific service objectives. Repeat longer open-loop tests on independent machines, including WAN stalls, recovery load, steady-state database growth and measured lock waits.
 - Before public access, review end-to-end TLS, independent credential rotation, shared throttling, administrative recovery, network policy, protected monitoring and security review.
 - Schedule encrypted backups, retain an independent security change record and rehearse full cutover against agreed recovery objectives. Consider redundancy for the host, database and proxy according to actual availability requirements.

@@ -118,6 +118,12 @@ it('limits login attempts, rejects foreign origins and protects every configurat
       .set('X-ConfigHub', '1')
       .send({})
       .expect(i < 10 ? 400 : 429);
+  await request(app)
+    .post('/api/login')
+    .set('X-ConfigHub', '1')
+    .send({})
+    .expect(429)
+    .expect('Retry-After', '60');
   expect(await store.latestVersion()).toBe(1);
 });
 it('expires browser sessions and uses Secure cookies in production', async () => {

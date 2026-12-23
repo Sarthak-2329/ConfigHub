@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from './workspace';
 import type { Audit, Binding, Role } from '../../src/application/access';
 
@@ -31,19 +31,42 @@ export function Administration({ self, version }: { self: string; version: numbe
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState('');
   const [selected, select] = useState('');
+  const latest = useRef(0);
   const load = useCallback(async () => {
-    const [directory, audit] = await Promise.all([
-      api<Directory>('/admin'),
-      api<Audit[]>('/admin/audit'),
-    ]);
-    setData(directory);
-    setEvents(audit);
+    const id = ++latest.current;
+    try {
+      const [directory, audit] = await Promise.all([
+        api<Directory>('/admin'),
+        api<Audit[]>('/admin/audit'),
+      ]);
+      if (id !== latest.current) return;
+      setError('');
+      setData(directory);
+      setEvents(audit);
+    } catch (err) {
+      if (id === latest.current) setError((err as Error).message);
+    }
   }, []);
   useEffect(() => {
-    void load().catch((err) => setError(err.message));
+    void load();
+    return () => {
+      latest.current++;
+    };
   }, [version, load]);
   async function submit(action: string, body: unknown, form?: HTMLFormElement) {
     if (busy) return;
+    if (
+      (action === 'grants' ||
+        (action === 'account' &&
+          !!body &&
+          typeof body === 'object' &&
+          'disabled' in body &&
+          body.disabled)) &&
+      !window.confirm(
+        'This signs the user out and replaces or removes their current permissions. Continue?',
+      )
+    )
+      return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -75,9 +98,17 @@ export function Administration({ self, version }: { self: string; version: numbe
   ));
   return (
     <div className="admin">
+      {!data && !error && (
+        <div className="panel empty" role="status">
+          Loading people and credentials…
+        </div>
+      )}
       {error && (
         <div role="alert" className="alert bad">
           {error}
+          <button className="secondary" onClick={() => void load()}>
+            Retry
+          </button>
         </div>
       )}
       {notice && (
@@ -98,7 +129,15 @@ export function Administration({ self, version }: { self: string; version: numbe
       {data && (
         <>
           <section className="panel">
-            <h2>People and permissions</h2>
+            <div className="admin-title">
+              <h2>People and permissions</h2>
+              <button className="secondary" disabled={busy} onClick={() => void load()}>
+                Refresh access
+              </button>
+            </div>
+            <p>
+              Choose a user to review their role. New users have no grants until you assign one.
+            </p>
             <form
               onSubmit={send(
                 'users',
@@ -205,6 +244,9 @@ export function Administration({ self, version }: { self: string; version: numbe
           </section>
           <section className="panel">
             <h2>SDK credentials</h2>
+            <p>
+              Each credential reads one tenant. Issue a replacement before revoking an active key.
+            </p>
             <form
               onSubmit={send(
                 'credentials',
@@ -237,17 +279,31 @@ export function Administration({ self, version }: { self: string; version: numbe
                 Issue credential
               </button>
             </form>
+            {!data.credentials.length && (
+              <div className="no-items">No SDK credentials issued yet.</div>
+            )}
             {data.credentials.map((c) => (
               <div className="credential" key={c.id}>
-                <b>{c.label}</b> {c.tenant} · Created {new Date(c.created).toLocaleDateString()} ·
-                Expires {new Date(c.expires).toLocaleDateString()}{' '}
+                <b>{c.label}</b> {c.tenant ?? 'No active grant'} · Created{' '}
+                {new Date(c.created).toLocaleDateString()} · Expires{' '}
+                {new Date(c.expires).toLocaleDateString()}{' '}
+                {!c.revoked && Date.parse(c.expires) <= Date.now() && (
+                  <strong className="revoked">Expired</strong>
+                )}
                 {c.revoked ? (
-                  'Revoked'
+                  <strong className="revoked">Revoked</strong>
                 ) : (
                   <button
                     className="secondary"
                     disabled={busy}
-                    onClick={() => submit('revoke', { id: c.id })}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          'Revoke “' + c.label + '”? New requests with this key will be denied.',
+                        )
+                      )
+                        void submit('revoke', { id: c.id });
+                    }}
                   >
                     Revoke
                   </button>
@@ -263,7 +319,7 @@ export function Administration({ self, version }: { self: string; version: numbe
             </p>
             {data.organizations.map((o) => (
               <form
-                key={o.id}
+                key={o.id + o.name}
                 onSubmit={send('organizations', (d) => ({ id: o.id, name: d.get('name') }))}
               >
                 <label>

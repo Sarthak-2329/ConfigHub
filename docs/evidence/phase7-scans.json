@@ -1,0 +1,312 @@
+{
+  "scanner": "aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36",
+  "databaseUpdatedAt": "2026-12-23T07:13:21.357012472Z",
+  "mode": "image --skip-db-update --offline-scan --scanners vuln --input local-archive",
+  "counts": "Package vulnerability matches by severity. Advisory IDs can repeat across packages.",
+  "images": {
+    "baseline": {
+      "createdAt": "2026-12-23T09:17:43.115387365Z",
+      "trivy": "0.77.0",
+      "imageId": "sha256:34e1be354c18fa53e82aa9fb8bf7a460b2833d3d845fc61b94497254c51782f4",
+      "counts": {
+        "CRITICAL": 1,
+        "HIGH": 34,
+        "MEDIUM": 108,
+        "LOW": 89,
+        "UNKNOWN": 10
+      },
+      "targets": [
+        {
+          "target": "debian 12.15",
+          "type": "debian",
+          "matches": 213,
+          "highAndCriticalByPackage": {
+            "dpkg@1.21.23": [
+              "CVE-2026-91094 HIGH"
+            ],
+            "gzip@1.12-1": [
+              "CVE-2026-41992 HIGH"
+            ],
+            "libacl1@2.3.1-3": [
+              "CVE-2026-54369 HIGH"
+            ],
+            "libc-bin@2.36-9+deb12u15": [
+              "CVE-2026-146838 HIGH"
+            ],
+            "libc6@2.36-9+deb12u15": [
+              "CVE-2026-146838 HIGH"
+            ],
+            "libsystemd0@252.39-1~deb12u2": [
+              "CVE-2026-16742 HIGH"
+            ],
+            "libtinfo6@6.4-4": [
+              "CVE-2025-69720 HIGH"
+            ],
+            "libudev1@252.39-1~deb12u2": [
+              "CVE-2026-16742 HIGH"
+            ],
+            "ncurses-base@6.4-4": [
+              "CVE-2025-69720 HIGH"
+            ],
+            "ncurses-bin@6.4-4": [
+              "CVE-2025-69720 HIGH"
+            ],
+            "perl-base@5.36.0-7+deb12u4": [
+              "CVE-2026-9538 HIGH"
+            ],
+            "zlib1g@1:1.2.13.dfsg-1+deb12u1": [
+              "CVE-2023-45853 CRITICAL"
+            ]
+          }
+        },
+        {
+          "target": "Node.js",
+          "type": "node-pkg",
+          "matches": 29,
+          "highAndCriticalByPackage": {
+            "promzard@3.0.1": [
+              "CVE-2026-127109 HIGH"
+            ],
+            "tar@7.5.22": [
+              "CVE-2026-140118 HIGH",
+              "CVE-2026-140119 HIGH",
+              "CVE-2026-140229 HIGH",
+              "CVE-2026-140230 HIGH",
+              "CVE-2026-140231 HIGH",
+              "CVE-2026-140234 HIGH",
+              "CVE-2026-140235 HIGH",
+              "CVE-2026-140236 HIGH",
+              "CVE-2026-140238 HIGH",
+              "CVE-2026-140239 HIGH",
+              "CVE-2026-140240 HIGH",
+              "CVE-2026-140241 HIGH",
+              "CVE-2026-140242 HIGH",
+              "CVE-2026-140244 HIGH",
+              "CVE-2026-140245 HIGH",
+              "CVE-2026-140246 HIGH",
+              "CVE-2026-140247 HIGH",
+              "CVE-2026-140248 HIGH",
+              "CVE-2026-140249 HIGH",
+              "CVE-2026-140250 HIGH",
+              "CVE-2026-140251 HIGH",
+              "CVE-2026-140252 HIGH"
+            ]
+          }
+        }
+      ]
+    },
+    "alpineBeforePatches": {
+      "createdAt": "2026-12-23T09:21:47.435192746Z",
+      "trivy": "0.77.0",
+      "imageId": "sha256:5cbd9f3122b99e450cf35aa5ab2e9bfa91a2f3077f84edab304c5b432ec74a51",
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 13,
+        "MEDIUM": 17,
+        "LOW": 13,
+        "UNKNOWN": 0
+      },
+      "targets": [
+        {
+          "target": "alpine 3.24.4",
+          "type": "alpine",
+          "matches": 43,
+          "highAndCriticalByPackage": {
+            "busybox@1.37.0-r31": [
+              "CVE-2026-124747 HIGH",
+              "CVE-2026-140044 HIGH",
+              "CVE-2026-38754 HIGH"
+            ],
+            "busybox-binsh@1.37.0-r31": [
+              "CVE-2026-124747 HIGH",
+              "CVE-2026-140044 HIGH",
+              "CVE-2026-38754 HIGH"
+            ],
+            "libcrypto3@3.5.9-r0": [
+              "CVE-2026-107494 HIGH",
+              "CVE-2026-124709 HIGH"
+            ],
+            "libssl3@3.5.9-r0": [
+              "CVE-2026-107494 HIGH",
+              "CVE-2026-124709 HIGH"
+            ],
+            "ssl_client@1.37.0-r31": [
+              "CVE-2026-124747 HIGH",
+              "CVE-2026-140044 HIGH",
+              "CVE-2026-38754 HIGH"
+            ]
+          }
+        },
+        {
+          "target": "Node.js",
+          "type": "node-pkg",
+          "matches": 0,
+          "highAndCriticalByPackage": {}
+        }
+      ]
+    },
+    "candidate": {
+      "createdAt": "2026-12-23T09:44:02.642857272Z",
+      "trivy": "0.77.0",
+      "imageId": "sha256:bff70a61923fe1e53005eeb72de603da0e4079955170361153060f82988cb175",
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 0,
+        "MEDIUM": 0,
+        "LOW": 0,
+        "UNKNOWN": 0
+      },
+      "targets": [
+        {
+          "target": "alpine 3.24.4",
+          "type": "alpine",
+          "matches": 0,
+          "highAndCriticalByPackage": {}
+        },
+        {
+          "target": "Node.js",
+          "type": "node-pkg",
+          "matches": 0,
+          "highAndCriticalByPackage": {}
+        }
+      ]
+    },
+    "caddy": {
+      "createdAt": "2026-12-23T09:19:10.226863082Z",
+      "trivy": "0.77.0",
+      "imageId": "sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c",
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 22,
+        "MEDIUM": 26,
+        "LOW": 13,
+        "UNKNOWN": 1
+      },
+      "targets": [
+        {
+          "target": "alpine 3.24.4",
+          "type": "alpine",
+          "matches": 43,
+          "highAndCriticalByPackage": {
+            "busybox@1.37.0-r31": [
+              "CVE-2026-124747 HIGH",
+              "CVE-2026-140044 HIGH",
+              "CVE-2026-38754 HIGH"
+            ],
+            "busybox-binsh@1.37.0-r31": [
+              "CVE-2026-124747 HIGH",
+              "CVE-2026-140044 HIGH",
+              "CVE-2026-38754 HIGH"
+            ],
+            "libcrypto3@3.5.9-r0": [
+              "CVE-2026-107494 HIGH",
+              "CVE-2026-124709 HIGH"
+            ],
+            "libssl3@3.5.9-r0": [
+              "CVE-2026-107494 HIGH",
+              "CVE-2026-124709 HIGH"
+            ],
+            "ssl_client@1.37.0-r31": [
+              "CVE-2026-124747 HIGH",
+              "CVE-2026-140044 HIGH",
+              "CVE-2026-38754 HIGH"
+            ]
+          }
+        },
+        {
+          "target": "usr/bin/caddy",
+          "type": "gobinary",
+          "matches": 19,
+          "highAndCriticalByPackage": {
+            "github.com/go-jose/go-jose/v3@v3.0.5": [
+              "CVE-2026-116587 HIGH"
+            ],
+            "github.com/klauspost/compress@v1.20.1": [
+              "CVE-2026-116591 HIGH"
+            ],
+            "golang.org/x/net@v0.60.0": [
+              "CVE-2026-78661 HIGH",
+              "CVE-2026-97044 HIGH"
+            ],
+            "stdlib@v1.27.3": [
+              "CVE-2026-97044 HIGH",
+              "CVE-2026-97048 HIGH",
+              "CVE-2026-97049 HIGH",
+              "CVE-2026-97050 HIGH",
+              "CVE-2026-97053 HIGH"
+            ]
+          }
+        }
+      ]
+    },
+    "postgres": {
+      "createdAt": "2026-12-23T09:19:34.264870927Z",
+      "trivy": "0.77.0",
+      "imageId": "sha256:f67ed0fd71923a18e1e67a6a1a3592056b3b85616fdff9c8dc17ef2ea0ebc729",
+      "counts": {
+        "CRITICAL": 1,
+        "HIGH": 32,
+        "MEDIUM": 38,
+        "LOW": 7,
+        "UNKNOWN": 1
+      },
+      "targets": [
+        {
+          "target": "alpine 3.25.1",
+          "type": "alpine",
+          "matches": 13,
+          "highAndCriticalByPackage": {
+            "busybox@1.38.0-r9": [
+              "CVE-2026-124747 HIGH"
+            ],
+            "busybox-binsh@1.38.0-r9": [
+              "CVE-2026-124747 HIGH"
+            ],
+            "ssl_client@1.38.0-r9": [
+              "CVE-2026-124747 HIGH"
+            ]
+          }
+        },
+        {
+          "target": "usr/local/bin/gosu",
+          "type": "gobinary",
+          "matches": 66,
+          "highAndCriticalByPackage": {
+            "stdlib@v1.24.6": [
+              "CVE-2025-68121 CRITICAL",
+              "CVE-2025-61726 HIGH",
+              "CVE-2025-61729 HIGH",
+              "CVE-2026-111943 HIGH",
+              "CVE-2026-25679 HIGH",
+              "CVE-2026-27145 HIGH",
+              "CVE-2026-32280 HIGH",
+              "CVE-2026-32281 HIGH",
+              "CVE-2026-32283 HIGH",
+              "CVE-2026-33811 HIGH",
+              "CVE-2026-33814 HIGH",
+              "CVE-2026-33818 HIGH",
+              "CVE-2026-39820 HIGH",
+              "CVE-2026-39821 HIGH",
+              "CVE-2026-39822 HIGH",
+              "CVE-2026-39836 HIGH",
+              "CVE-2026-42499 HIGH",
+              "CVE-2026-42504 HIGH",
+              "CVE-2026-56853 HIGH",
+              "CVE-2026-56858 HIGH",
+              "CVE-2026-56859 HIGH",
+              "CVE-2026-56860 HIGH",
+              "CVE-2026-56862 HIGH",
+              "CVE-2026-78667 HIGH",
+              "CVE-2026-78669 HIGH",
+              "CVE-2026-97031 HIGH",
+              "CVE-2026-97044 HIGH",
+              "CVE-2026-97048 HIGH",
+              "CVE-2026-97049 HIGH",
+              "CVE-2026-97053 HIGH"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

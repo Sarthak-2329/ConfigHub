@@ -7,7 +7,16 @@ let csrf = '';
 export function setSession(token: string) {
   csrf = token;
 }
+export class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 export async function api<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const session = csrf;
   const response = await fetch('/api' + path, {
     method: body ? 'POST' : 'GET',
     headers: {
@@ -17,10 +26,16 @@ export async function api<T>(path: string, body?: unknown, signal?: AbortSignal)
     body: body ? JSON.stringify(body) : undefined,
     signal: signal ?? AbortSignal.timeout(10000),
   });
-  const data = await response.json();
-  if (response.status === 401 && csrf && typeof window !== 'undefined')
+  const data = await response.json().catch(() => null);
+  if (session !== csrf) throw new Error('Session changed. Reload this page.');
+  if (response.status === 401 && session && typeof window !== 'undefined')
     window.dispatchEvent(new Event('session-expired'));
-  if (!response.ok) throw new Error(data.message || 'Request failed');
+  if (!response.ok)
+    throw new HttpError(
+      response.status,
+      data?.message || 'ConfigHub is unavailable. Check the connection and retry.',
+    );
+  if (!data) throw new Error('Invalid response from ConfigHub.');
   return data as T;
 }
 

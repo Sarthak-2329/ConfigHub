@@ -71,7 +71,7 @@ try {
     'app-b',
     'node',
     '-e',
-    `if(!process.getuid()||require('fs').existsSync('node_modules/vitest'))process.exit(1); console.log("Runtime UID",process.getuid())`,
+    `if(!process.getuid()||['node_modules/vitest','/usr/local/lib/node_modules/npm','/usr/local/lib/node_modules/corepack'].some(p=>require('fs').existsSync(p)))process.exit(1); console.log("Runtime UID",process.getuid())`,
   );
   dc(
     'exec',
